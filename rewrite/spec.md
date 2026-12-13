@@ -12,7 +12,7 @@ Decisions 1 to 14 were made on 2026-10-17, decisions 15 and 16 on 2026-10-18.
 | # | Question | Decision |
 | --- | --- | --- |
 | 1 | Restart or replace in place | Seeded restart |
-| 2 | Where | A new repository, created with devcontainer-kit once the next aiwf release is out and verifier-kit is stable enough |
+| 2 | Where | A new repository, `flowtime2` on GitHub, as its folder and as its devcontainer slug, created with devcontainer-kit once aiwf ships the fewer-planning-commits path that its E-0100 models with verifier-kit, and verifier-kit is stable enough; this repository keeps the name `FlowTime` and is archived |
 | 3 | Shape checks | CUE schemas registered as aiwf contracts, from the start |
 | 4 | Gate and guard | verifier-kit's `./verify` and guard, from the start |
 | 5 | The oracle's files | Data files that one harness reads |
@@ -316,7 +316,7 @@ Needs no new repository.
 
 Needs the new repository.
 
-1. **B0 New repository, gate first.** Starts once the next aiwf release is out and verifier-kit is stable enough. Generate the devcontainer with devcontainer-kit (answers below), create the Cargo workspace, run `aiwf init`, install the CUE recipe, and bring in verifier-kit's `./verify` and guard, with the oracle under a guarded path. Move `rewrite/` in, and copy the formula layer: evaluator, plan and expression parser. Tag this repository and archive it read-only, keeping it runnable for second opinions.
+1. **B0 New repository, gate first.** Starts once aiwf ships the fewer-planning-commits path that its E-0100 models with verifier-kit, and verifier-kit is stable enough (decision 2). Generate the devcontainer with devcontainer-kit (answers below), create the Cargo workspace, run `aiwf init`, install the CUE recipe, and bring in verifier-kit's `./verify` and guard, with the oracle under a guarded path. Move `rewrite/` in, and copy the formula layer: evaluator, plan and expression parser. Tag this repository, point its README and GitHub description to `flowtime2`, and archive it read-only under its name `FlowTime`, so no link to it breaks, keeping it runnable for second opinions.
    *Done when* a failing test, a fixture the schema wrongly accepts, and a builder change to an oracle path each fail the pull request.
 2. **B1 Ingest and flow accounting.** Read a bundle into binned series per hop, take the call graph and call order from spans, and balance each hop's flow with no model (telemetry-analysis F1's adapters, F7, F2's first half).
    *Done when* the simulated bundles balance exactly and their call graph equals the simulation's, and every imbalance in the lab's bundles is listed and explained.
