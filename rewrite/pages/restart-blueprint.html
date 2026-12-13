@@ -165,8 +165,9 @@ footer { font-size: 13.5px; color: var(--muted); display: grid; gap: 8px; max-wi
 <div class="page">
 
 <header>
-  <div class="eyebrow">flowtime-vnext · commit 412467e0 · 2026-10-17, revised 2026-10-18 and 2026-12-13 · companion to the FlowTime Field Guide · decided: seeded restart in a new repository · source: rewrite/spec.md</div>
+  <div class="eyebrow">flowtime-vnext · commit 412467e0 · 2026-10-17, revised 2026-10-18, frozen 2026-12-13 · companion to the FlowTime Field Guide · decided: seeded restart in a new repository · source: rewrite/spec.md</div>
   <h1>FlowTime Restart Blueprint</h1>
+  <p class="aside"><strong>Snapshot of 2026-12-13, no longer updated.</strong> The current specification is <code>rewrite/spec.md</code> in the FlowTime repository (<a href="https://github.com/23min/FlowTime/blob/main/rewrite/spec.md">on GitHub</a>); where this page and the spec differ, the spec holds.</p>
   <div class="ruler" aria-hidden="true"></div>
   <p class="lede">Should FlowTime start over with clean specs and a Rust rewrite, and if so, what should the new system look like? This page gives a recommendation, the target architecture, what crosses over from the current repository, and the order of work. Facts about today's repository come from the measurements in the Field Guide; everything about the new system is a proposal.</p>
   <nav class="toc" aria-label="Sections">
@@ -1069,7 +1070,7 @@ tolerance: { relative: 1.0e-9, absolute: 1.0e-9 }</pre>
         <tr><td>The simulation shares a mistake with the spec</td><td>The lab simulation and FlowTime agree, and both are wrong</td><td>The simulation is written from the lab's code and checked against the lab's baseline before use; the lab itself is the final check</td></tr>
         <tr><td>One kind of system</td><td>openshift-lab is synchronous, with one request type on one path, so message queues, routers, fan-out and asynchronous hand-offs meet no real telemetry until D or E</td><td>The simulation suite checks them meanwhile; A3's paper systems check that the state layout fits them; D adds them to the lab one at a time</td></tr>
         <tr><td>A noisy lab</td><td>Runs differ because CRC shares one iMac with k6 and everything else</td><td>Repeated runs; the run record holds the node's CPU; residuals read against the spread between runs</td></tr>
-        <tr><td>A work-in-progress toolkit at the center</td><td>verifier-kit changes under FlowTime, or FlowTime waits on a view verifier-kit hasn't built</td><td>Pin the version FlowTime uses; FlowTime's needs go upstream as verifier-kit issues, not local patches; the numeric oracle runs as plain Rust tests until a view exists for it</td></tr>
+        <tr><td>A work-in-progress toolkit at the center</td><td>verifier-kit changes under FlowTime, or FlowTime waits on a view verifier-kit hasn't built</td><td>Pin the version FlowTime uses; FlowTime's needs go upstream as verifier-kit issues, not local patches; the numeric oracle runs as plain Python tests until a view exists for it</td></tr>
         <tr><td>CUE and Rust drift apart</td><td>The schema accepts a model the Rust parser rejects, or the reverse</td><td>One fixture set read by both; a disagreement fails the build</td></tr>
       </tbody>
     </table>
