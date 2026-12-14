@@ -27,6 +27,7 @@ upstream images).
 ## What survives a rebuild
 
 - **The repo** — mounted from the host at `/workspaces/flowtime-vnext` (only this repo).
+- **Read-only data** — `~/ProjectData/openshift-lab-dev` on the host, at `/workspaces/ProjectData/openshift-lab-dev` (another project's output; the container can't change it).
 - **Shared host state** — `~/.claude`, `~/.config/gh`, `~/.guidance` (personal guidance), and `~/.claude-linux/plugins` /
   `~/.codex-linux` (Linux-only state), through `/tmp/.flowtime-vnext-*` links that
   `initialize.sh` creates on the host.

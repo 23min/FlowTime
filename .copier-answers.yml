@@ -24,6 +24,7 @@ ports:
     8090: FlowTime Sim API
     8091: Sim API fallback
 project_slug: flowtime-vnext
-readonly_data: []
+readonly_data:
+- openshift-lab-dev
 siblings: []
 writable_siblings: []

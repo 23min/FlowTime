@@ -32,6 +32,7 @@
     "source=/tmp/.flowtime-vnext-gh,target=/home/vscode/.config/gh,type=bind,consistency=cached",
     "source=/tmp/.flowtime-vnext-codex,target=/home/vscode/.codex,type=bind,consistency=cached",
     "source=/tmp/.flowtime-vnext-guidance,target=/home/vscode/.guidance,type=bind,consistency=cached",
+    "source=/tmp/.flowtime-vnext-ro-openshift-lab-dev,target=/workspaces/ProjectData/openshift-lab-dev,type=bind,readonly,consistency=cached",
     "source=devkit-cache-uv,target=/home/vscode/.cache/uv,type=volume",
     "source=devkit-cache-npm,target=/home/vscode/.npm,type=volume",
     "source=devkit-cache-go-mod,target=/home/vscode/go/pkg/mod,type=volume",
