@@ -1,4 +1,5 @@
 using FlowTime.Adapters.Synthetic;
+using FlowTime.Tests.Support;
 using System.Linq;
 using Xunit;
 
@@ -99,7 +100,7 @@ public class CliIntegrationTests
 
     private static string GetCliOutputPath()
     {
-        return Path.Combine(GetFlowTimeRoot(), "src", "FlowTime.Cli", "bin", "Debug", "net9.0", "FlowTime.Cli.dll");
+        return CliBuild.DllPath(GetFlowTimeRoot());
     }
 
     private static string GetHelloModelPath()
@@ -115,7 +116,9 @@ public class CliIntegrationTests
             return cliDll;
         }
 
-        var buildArgs = $"build {GetCliProjectPath()} --nologo";
+        CliBuild.ThrowIfMissingInCi(cliDll);
+
+        var buildArgs = $"build {GetCliProjectPath()} --configuration {CliBuild.TestBuild.Configuration} --nologo";
         var (_, error, exitCode) = await RunProcessAsync("dotnet", buildArgs, TimeSpan.FromSeconds(180));
         if (exitCode != 0)
         {

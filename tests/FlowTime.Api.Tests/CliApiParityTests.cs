@@ -4,11 +4,12 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using FlowTime.Api.Tests;
+using FlowTime.Tests.Support;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 
-// Parity test: Invoke the real CLI (dotnet run) on examples/hello/model.yaml and compare
+// Parity test: run the built CLI (dotnet FlowTime.Cli.dll run) on examples/hello/model.yaml and compare
 // the produced served.csv values with the API /run JSON response.
 public class CliApiParityTests : IClassFixture<TestWebApplicationFactory>
 {
@@ -27,7 +28,7 @@ public class CliApiParityTests : IClassFixture<TestWebApplicationFactory>
 		var root = FindRepoRoot();
         Assert.NotNull(root);
         var cliProj = Path.Combine(root!, "src", "FlowTime.Cli");
-		var cliDll = Path.Combine(root!, "src", "FlowTime.Cli", "bin", "Debug", "net9.0", "FlowTime.Cli.dll");
+		var cliDll = CliBuild.DllPath(root!);
         var modelPath = Path.Combine(root!, "examples", "hello", "model.yaml");
         Assert.True(File.Exists(modelPath), $"Model file missing: {modelPath}");
 
@@ -92,7 +93,7 @@ public class CliApiParityTests : IClassFixture<TestWebApplicationFactory>
 		var root = FindRepoRoot();
 		Assert.NotNull(root);
 		var cliProj = Path.Combine(root!, "src", "FlowTime.Cli");
-		var cliDll = Path.Combine(root!, "src", "FlowTime.Cli", "bin", "Debug", "net9.0", "FlowTime.Cli.dll");
+		var cliDll = CliBuild.DllPath(root!);
 
 		var tempRoot = Path.Combine(Path.GetTempPath(), "flowtime_cli_router_" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(tempRoot);
@@ -213,10 +214,12 @@ public class CliApiParityTests : IClassFixture<TestWebApplicationFactory>
 			return;
 		}
 
+		CliBuild.ThrowIfMissingInCi(cliDll);
+
 		var buildPsi = new ProcessStartInfo
 		{
 			FileName = "dotnet",
-			Arguments = $"build \"{cliProj}\" --nologo",
+			Arguments = $"build \"{cliProj}\" --configuration {CliBuild.TestBuild.Configuration} --nologo",
 			RedirectStandardOutput = true,
 			RedirectStandardError = true,
 			UseShellExecute = false,
