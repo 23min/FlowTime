@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <Compile Include="..\TestSupport\TelemetryRunFactory.cs" Link="Support\TelemetryRunFactory.cs" />
+    <Compile Include="..\TestSupport\CliBuild.cs" Link="Support\CliBuild.cs" />
   </ItemGroup>
 
   <ItemGroup>
