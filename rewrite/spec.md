@@ -349,7 +349,11 @@ Needs no new repository. It answers the question the rest of the plan rests on, 
    *Done when* the bundle passes the request's checks.
 2. **A2 The service, in Python.** A small program, standard library only, that computes services step by step: servers, which for a service limited by a CPU share is that share (rule 7), service time and variability (decisions 13 and 14), each queue's wait from the standard formulas, and synchronous calls in order (rule 8). The closed forms and laws it uses are checked by plain Python asserts.
    *Done when* every assert passes.
-3. **A3 The replay.** Replay A1's ramp with A2's program, using parameters read by hand from its bundle: CPU per request, CPU limits and k6's arrivals. List the residuals per service and step, largest first. The criteria, fixed before the replay runs: below the knee, each service's mean latency within 25% and its CPU use within 10% of what the lab measured, and the model's knee within one ramp step of the lab's.
+3. **A3 The replay.** Replay A1's ramp with A2's program. Its inputs are read by hand from the bundle, step by step: k6's arrivals, each service's CPU per request in that step, the CPU limits and the call order. It explains the run rather than predicting it, as a replay after an incident does (decision 16); predicting CPU per request is B4's job, and prediction is B6's. List the residuals per service and step, largest first. The criteria, fixed before the replay runs, judge only what is not an input:
+   - each service's mean latency at every step below the knee is within 25% of the lab's, or within 1 ms where the lab's mean is under 4 ms;
+   - the knee, the first step where the receiver's mean latency is at least twice its value at the lowest step, falls at the same step in the replay and in the lab, or a neighbouring one.
+
+   The 25% matches the spread of the lab's p99 between three repeated ramps at one step, 21.0 to 34.1 ms at 80 a second (openshift-lab D-0033); the spread of mean latency between runs is not measured.
    *Done when* the result is recorded against the criteria. A miss stops the plan for a rethink before the new repository or any Rust exists; a pass starts Stage B.
 
 ### Stage B: the first useful slice
