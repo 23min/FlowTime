@@ -91,6 +91,30 @@ The arithmetic is one recurrence, Q[t] = max(0, Q[t−1] + inflow[t] − outflow
 
 The UI draws the two differently, so the difference reaches it as a fact: the engine's graph output, in the session and in the run folder, carries each component's kind and the buffer row it owns, and that graph message has its own CUE contract. The UI never infers a kind from names. A queue with several competing consumers needs a capacity-aware share between them (ADR-0001's class 2, deferred in G-0038); until that exists it is modeled with one consumer or a fixed split.
 
+### State, and what telemetry measures of it
+
+Every request is somewhere at every moment: queued, being served, waiting on a call it made, backing off before a retry, done or failed. The engine's state counts the requests of each type in each of those stages, and how long they have been there. A component is a view over those counts: a service's threads in use are the requests in the stages that hold one of its threads, and its queue is every request, of any type, in the stage "queued at" it. B3 builds a service's state in this shape, and A3's paper systems check that a message queue and a held connection fit it.
+
+| | What it holds |
+| --- | --- |
+| Carried to the next step | The counts by request type, stage and age; an attempt number, deadline or priority only where a mechanism reads it; changes under way, such as a pod becoming ready; each controller's memory, such as a breaker's mode or a token bucket's level |
+| Computed in a step | The moves between stages: started, completed, called, replied, timed out, retried, rejected, abandoned, each a count with the ages of what moved. What flows between two components is the moves between their stages |
+| Derived, never stored | Latency, the age at done; wait, the age when service starts; utilization, the servers or threads held divided by those there are; throughput, error rate and queue length |
+
+The ages are in the state because mechanisms read them: a timeout depends on how long a request has waited. A mechanism that needs anything older than the state shows that the state is missing something.
+
+Components are coupled in three ways. Requests move between them and are conserved. Resources are held by stages, so they couple only through the state. Information reaches a decision after a delay the real system has too, such as a load balancer reading queue lengths a few seconds old; that delay belongs to the mechanism, not to the step.
+
+Telemetry measures the same things, so a derived model and its residuals compare like with like:
+
+| Telemetry | What it measures in this state | In openshift-lab |
+| --- | --- | --- |
+| Counter | A move between stages, summed | `http_server_requests_seconds_count`: requests each service completed |
+| Gauge | The count in one stage, or a setting | No gauge counts a stage; requests in flight are computed from the request timer (openshift-lab D-0022). The CPU limit is a setting |
+| Histogram | The ages at a move | `http_server_requests_seconds`: each service's latency, the age at done |
+| Span | One request's path through the stages | A trace: the receiver, then encryption with its call to Vault, then storage with its two calls |
+| Log event | A controller changing state | None yet; a circuit breaker opening would be one |
+
 ### Template and model, side by side
 
 Template, as an author writes it:
@@ -296,6 +320,22 @@ So the closed forms and laws must cover everything the templates don't exercise 
 ![Left, today's repository with sizes in production lines; right, the new repository. The Rust evaluator, plan and expression parser (885 lines) are copied, then reworked. The Rust model and compiler (2,071 lines) are rewritten against the model spec. The 12 templates are rewritten in the new template language as acceptance tests. The C# engine (15,014 lines) is consulted as a second opinion while deriving examples, never as a gate. Selected pages of the Svelte UI and dag-map are ported once the API settles. ADR-0001, the concept docs and the schema's rules become specs with checks. The .NET services, CLIs and TimeMachine (30,989 lines), the Blazor UI (32,812), the C# tests (62,056) and about 813,000 words of docs and plans stay behind in the archived repository.](spec/6-what-crosses-over.svg)
 
 Only about 3,000 lines cross over as code. The rest crosses as tests (the templates) or as specs. What survives as code is the formula layer: expressions, operations over series, parameter overrides and the bin-by-bin loop, with the tests that pin their edge cases. How a service is modeled, latency and the compiler are new.
+
+## What is known and what isn't
+
+The design rests on the claims below. Some are settled by measurement; the others are open, and the order of work places a step to settle each before much is built on it.
+
+| Claim | Evidence | Settled by |
+| --- | --- | --- |
+| The per-bin recurrence computes the fluid model exactly | Measurements: Rust test suite; closed-form property | Settled |
+| At high volume a random queue follows the fluid path, so a deterministic engine is right for overload | Measurements: simulation, spike model | Settled for one queue |
+| Below capacity, waiting follows queueing theory's formulas for the load, the servers and the variability | Measurements: simulation, steady load | Settled for one server at steady load; several servers not measured |
+| Per-step waiting estimates stay accurate while load changes | Not measured; Measurements: two services in series shows the gap they have to close | A3 and B3: the simulation suite states the accuracy between 70% and 95% load |
+| Held workers, timeouts, retries and wasted work can be computed step by step | A toy model only (`evidence/toy/` and the Census Engine page), which also shows that the step has to be short enough for a timeout to be expressed and for forward-only stepping to settle | C1 to C3, against the lab and its simulation |
+| A model derived from a run's telemetry explains the run | Not measured | B4 (replay); B6 (a prediction for a setup never run) |
+| The approach carries beyond one small synchronous system | Not measured; A3's paper systems check only that the state layout fits | D and E |
+| Tracking each queue's spread gives usable approximate percentiles | Not measured | Once decision 13's spread tracking exists, judged by the simulation suite (telemetry-analysis F4) |
+| A day at steps of a second or less, for dozens of components, runs fast enough | Not measured | When a need arises (Future directions) |
 
 ## Order of work
 
