@@ -7,14 +7,14 @@ FlowTime restarts in a new repository, seeded with the parts of today's Rust eng
 
 ## Decisions
 
-Decisions 1 to 14 were made on 2026-10-17, decisions 15 and 16 on 2026-10-18.
+Decisions 1 to 14 were made on 2026-10-17, decisions 15 and 16 on 2026-10-18; decision 2 was revised on 2026-12-13, and decisions 2 and 4 on 2026-12-14.
 
 | # | Question | Decision |
 | --- | --- | --- |
 | 1 | Restart or replace in place | Seeded restart |
-| 2 | Where | A new repository, `flowtime2` on GitHub, as its folder and as its devcontainer slug, created with devcontainer-kit once aiwf ships the fewer-planning-commits path that its E-0100 models with verifier-kit, and verifier-kit is stable enough; this repository keeps the name `FlowTime` and is archived |
+| 2 | Where | A new repository, `flowtime2` on GitHub, as its folder and as its devcontainer slug, created with devcontainer-kit once aiwf ships the fewer-planning-commits path that its E-0100 models; this repository keeps the name `FlowTime` and is archived |
 | 3 | Shape checks | CUE schemas registered as aiwf contracts, from the start |
-| 4 | Gate and guard | verifier-kit's `./verify` and guard, from the start |
+| 4 | The gate | From the first commit, one `check` script that a required CI check and the coding agent's Stop hook run; deny rules and a CI step keep the builder off the oracle's paths; cargo-mutants and broken models plant bugs the oracle must catch. verifier-kit joins only if FlowTime gets a state machine worth checking |
 | 5 | The oracle's files | Data files that one harness reads |
 | 6 | How a queue is written | One backlog row in the model; a queue resource and a service with a buffer are distinct component kinds, and the UI draws them differently |
 | 7 | How flow splits | A router node with named outputs |
@@ -206,17 +206,17 @@ A spec without a check is the kind of document this repository already has too m
 | Template language | Typed parameters, structural or value; the sugar and exactly what it lowers to | A CUE contract for the template's shape; snapshot tests for the lowering, template in, model out | The 12 templates; `QueueNodeSynthesizer` and `ModelCompiler` as reference behavior |
 | Run folder | Layout, series id format, `run.json`, manifest | A CUE contract per file; a write-then-read round trip; the writer's output checked against the contract | `engine/core/src/sink.rs` |
 | Run bundle | What one load-test run delivers, defined in `lab-data-request.md`: the run record, the configuration in force, raw metric series and a sample of spans, with a manifest naming each file's format | The request's checks, run by the lab's exporter and again by FlowTime's reader; in the new repository the manifest becomes a CUE contract with valid and invalid fixtures, which the simulation's bundles also meet | k6's run record, Prometheus (k6's and the cluster's), Elasticsearch |
-| Session and HTTP | Messages and endpoints, including the graph output with component kinds | A CUE contract for the messages; a verifier-kit spine for the session's states; Playwright tests in the UI | `engine/cli/src/protocol.rs`, `session.rs` |
+| Session and HTTP | Messages and endpoints, including the graph output with component kinds | A CUE contract for the messages; a state-machine check of the session's states; Playwright tests in the UI | `engine/cli/src/protocol.rs`, `session.rs` |
 
 ## Verification
 
-One gate, three kinds of check. The builder's Stop hook, CI and a person all run `./verify`, which runs `cargo test`, clippy, format, `aiwf contract verify` and the Python oracle's property tests. aiwf's own pre-push hook also runs the contract checks.
+One gate, two kinds of check now and a third later. The builder's Stop hook, CI and a person all run `check`, a short script in the repository that runs `cargo test`, clippy, format, `aiwf contract verify` and the Python oracle's property tests; `check --full` adds cargo-mutants and the broken models. aiwf's own pre-push hook also runs the contract checks.
 
-![The builder agent's Stop hook, CI on every pull request, and a person before review all call one ./verify script. It runs three kinds of check. Shape: CUE schemas registered as aiwf contracts, with valid and invalid fixtures that the Rust parser also reads; it misses wrong numbers. Meaning: closed forms, laws and a reference evaluator; it misses what no form, law or generated model reaches. Behavior: verifier-kit spines for the session and the run lifecycle; it misses the values inside a step. Below, the guard lets the builder read oracle paths but never change them, and ./verify --full plants bugs that must be caught.](spec/3-verification.svg)
+![The builder agent's Stop hook, CI on every pull request, and a person before review all call one check script. It runs two kinds of check now. Shape: CUE schemas registered as aiwf contracts, with valid and invalid fixtures that the Rust parser also reads; it misses wrong numbers. Meaning: closed forms, laws and a reference evaluator; it misses what no form, law or generated model reaches. A third kind, outlined in dashed amber, comes later: a state-machine check for the session and circuit-breaker modes, when verifier-kit is considered; there is no lifecycle in Stages A to C. Below, deny rules and a CI step let the builder read the oracle's paths but never change them, and check --full uses cargo-mutants and broken models to plant bugs that must be caught.](spec/3-verification.svg)
 
 CUE is the source of truth for shape, and a Rust test feeds the same `valid/` and `invalid/` fixtures to the Rust parser; if they disagree, the build fails. Without that test the repository would again have two validators drifting apart, which E-0023 spent three milestones removing.
 
-verifier-kit's spine covers lifecycle and permissions only, so it suits the session and run lifecycle, not the arithmetic. For the arithmetic its design suggests a property-testing library and lists decision tables as designed but not built; FlowTime's numeric oracle could be that view's first real user.
+verifier-kit is not used. It checks code against state machines, which cover lifecycle, permissions and outputs; its README sends computation to other tools, and its one view for computation, decision tables, is designed but not built. FlowTime's core is arithmetic, and the gate around its oracle is a few plain parts: the script, a required CI check, deny rules, a Stop hook and one CI step on the oracle's paths. A state machine arrives with circuit-breaker modes (D) or the live session (H), and verifier-kit is considered then.
 
 ### Where the expected numbers come from
 
@@ -356,7 +356,7 @@ Needs no new repository. It answers the question the rest of the plan rests on, 
 
 Needs the new repository.
 
-1. **B0 New repository, gate first.** Starts once aiwf ships the fewer-planning-commits path that its E-0100 models with verifier-kit, and verifier-kit is stable enough (decision 2). Generate the devcontainer with devcontainer-kit (answers below), create the Cargo workspace, run `aiwf init`, install the CUE recipe, and bring in verifier-kit's `./verify` and guard, with the oracle under a guarded path. Move `rewrite/` in, and copy the formula layer: evaluator, plan and expression parser. Tag this repository, point its README and GitHub description to `flowtime2`, and archive it read-only under its name `FlowTime`, so no link to it breaks, keeping it runnable for second opinions.
+1. **B0 New repository, gate first.** Starts once aiwf ships the fewer-planning-commits path that its E-0100 models (decision 2). Generate the devcontainer with devcontainer-kit (answers below), create the Cargo workspace, run `aiwf init`, install the CUE recipe, and set up the gate (decision 4), with the oracle under its guarded paths. Move `rewrite/` in, and copy the formula layer: evaluator, plan and expression parser. Tag this repository, point its README and GitHub description to `flowtime2`, and archive it read-only under its name `FlowTime`, so no link to it breaks, keeping it runnable for second opinions.
    *Done when* a failing test, a fixture the schema wrongly accepts, and a builder change to an oracle path each fail the pull request.
 2. **B1 Ingest and flow accounting.** Read a run's bundle (`lab-data-request.md`) through one reader per format, chosen by the format name its manifest gives each file. Prometheus's query JSON and Elasticsearch's search JSON come first; every reader yields the same per-hop series and spans, so another source, such as Application Insights, is one more reader. Take the call graph and call order from the spans, and balance each hop's flow with no model (telemetry-analysis F1's adapters, F7, F2's first half).
    *Done when* the request's checks pass when the reader runs them, the call graph equals the lab's call path (rule 8), and every imbalance in the lab's bundles is listed and explained.
@@ -409,7 +409,7 @@ Generated by devcontainer-kit.
 
 | Answer | Value | Why |
 | --- | --- | --- |
-| `languages` | `rust`, `python`, `go`; `node` when the UI returns | Rust for the system; Python for the oracle side; Go to build CUE and verifier-kit's Go `spine`; Node for the Svelte UI when it returns (direction H) |
+| `languages` | `rust`, `python`, `go`; `node` when the UI returns | Rust for the system; Python for the oracle side; Go to build CUE; Node for the Svelte UI when it returns (direction H) |
 | `aiwf` | `true` | Planning, contracts and the pre-push contract check |
 | `siblings` | `flowtime-vnext`, read-only | The archived repository beside the new one, for edge cases. Running C# as a second opinion needs .NET, which this devcontainer leaves out, so that happens in the old repository's devcontainer |
 | `readonly_data` | `openshift-lab-dev` | The lab's exported runs, mounted read-only (`lab-data-request.md`) |
@@ -423,18 +423,16 @@ Generated by devcontainer-kit.
 | Second-system effect | The new design tries to fix everything at once | Stages A to C only, D next; the future directions wait for a need |
 | Lost edge cases | Behavior that 62,000 lines of C# tests pinned silently changes | The schema's rule list; closed forms and laws for every concept; the archived repository and its C# engine stay available |
 | A spec that is complete and wrong | Code and spec agree, and both are wrong | Closed forms derived independently of any evaluator; laws; validation against simulation, and later real telemetry |
-| The builder grades its own work | Tests written to pass, as with the parity test that skipped what it couldn't compare | Oracle files the builder never edits; each new test seen failing first; planted bugs in `./verify --full` |
+| The builder grades its own work | Tests written to pass, as with the parity test that skipped what it couldn't compare | Oracle files the builder never edits; each new test seen failing first; planted bugs in `check --full` |
 | Prose regrows | Plans and docs outnumber code and drift from it | Docs are the specs plus one architecture page; plans live only as aiwf entities |
 | A long stretch with nothing to show | Usefulness is untested until late | The premise check at A3, a page on real telemetry at B2, a derived replay at B4 and a checked prediction at B6 |
 | The simulation shares a mistake with the spec | The lab simulation and FlowTime agree, and both are wrong | The simulation is written from the lab's code and checked against the lab's baseline before use; the lab itself is the final check |
 | One kind of system | openshift-lab is synchronous, with one request type on one path, so message queues (decision 6), routers (decision 7), fan-out and asynchronous hand-offs meet no real telemetry until D or E | The simulation suite checks them meanwhile; B3's paper systems check that the state layout fits them; D adds them to the lab one at a time |
 | A noisy lab | Runs differ because CRC shares one iMac with k6 and everything else | Repeated runs; the run record holds the node's CPU; residuals read against the spread between runs |
-| A work-in-progress toolkit at the center | verifier-kit changes under FlowTime, or FlowTime waits on a view it hasn't built | Pin the version; FlowTime's needs go upstream as verifier-kit issues; the numeric oracle runs as plain Python tests until a view exists |
 | CUE and Rust drift apart | The schema accepts a model the Rust parser rejects, or the reverse | One fixture set read by both; a disagreement fails the build |
 
 ## Open decisions
 
-- **How verifier-kit enters the repository:** a pinned copy of its tools, a submodule that follows its main branch, or the Go `spine` binary once its port is done. Waits until verifier-kit is stable enough.
 - **The backlog row's kind name:** `buffer` would keep it apart from the `queue` component.
 - **Whether templates may refer to the name `self` lowers to,** or must name the queue explicitly.
 - **What the UI keeps:** decided in direction H.

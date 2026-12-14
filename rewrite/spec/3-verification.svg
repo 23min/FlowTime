@@ -51,6 +51,7 @@
   </style>
   <defs>
     <marker id="f3-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="f3-amb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-amb" d="M0,0 L10,5 L0,10 z"/></marker>
   </defs>
   <rect class="bg" x="0.5" y="0.5" width="1079" height="439" rx="10"/>
 
@@ -71,11 +72,11 @@
 
   <!-- the gate -->
   <rect class="box-ink" x="340" y="100" width="400" height="52" rx="6"/>
-  <text class="tbig" x="540" y="124" text-anchor="middle">./verify</text>
+  <text class="tbig" x="540" y="124" text-anchor="middle">check</text>
   <text class="ts" x="540" y="143" text-anchor="middle">one entry point; a skipped step says why</text>
   <path class="e" d="M440,152 L200,194" marker-end="url(#f3-ink)"/>
   <path class="e" d="M540,152 V194" marker-end="url(#f3-ink)"/>
-  <path class="e" d="M640,152 L880,194" marker-end="url(#f3-ink)"/>
+  <path class="e-amb" d="M640,152 L880,194" marker-end="url(#f3-amb)"/>
   <text class="te" x="550" y="178">runs</text>
 
   <!-- shape -->
@@ -99,20 +100,20 @@
   <text class="ts" x="386" y="342">misses: what no form, law or model reaches</text>
 
   <!-- behavior -->
-  <rect class="box" x="720" y="198" width="340" height="168" rx="6"/>
-  <text class="th" x="736" y="222">Behavior</text>
-  <text class="tr" x="736" y="241">verifier-kit spines</text>
-  <text class="ts" x="736" y="264">session: compile, then eval, then get series</text>
-  <text class="ts" x="736" y="280">run lifecycle; later chunk_step</text>
-  <text class="ts" x="736" y="296">spine check · behaviors · conform</text>
+  <rect class="scope" x="720" y="198" width="340" height="168" rx="6"/>
+  <text class="th amb" x="736" y="222">Behavior, later</text>
+  <text class="tr" x="736" y="241">a state-machine check per lifecycle</text>
+  <text class="ts" x="736" y="264">the session (H), circuit-breaker modes (D)</text>
+  <text class="ts" x="736" y="280">verifier-kit is considered then</text>
+  <text class="ts" x="736" y="296">no lifecycle in Stages A to C</text>
   <text class="tr" x="736" y="324">catches: a step allowed or refused wrongly</text>
   <text class="ts" x="736" y="342">misses: the values inside a step</text>
 
-  <!-- guard and planted bugs -->
+  <!-- oracle paths and planted bugs -->
   <rect class="box-amb" x="20" y="380" width="510" height="46" rx="6"/>
-  <text class="tb" x="36" y="400">guard</text>
-  <text class="ts" x="36" y="417">policy.yaml: the builder may read oracle paths, never change them</text>
+  <text class="tb" x="36" y="400">oracle paths</text>
+  <text class="ts" x="36" y="417">deny rules and a CI step: the builder reads them, never changes them</text>
   <rect class="box" x="550" y="380" width="510" height="46" rx="6"/>
-  <text class="tmb" x="566" y="400">./verify --full</text>
-  <text class="ts" x="566" y="417">planted bugs must be caught, which checks the checks</text>
+  <text class="tmb" x="566" y="400">check --full</text>
+  <text class="ts" x="566" y="417">cargo-mutants and broken models: planted bugs must be caught</text>
 </svg>
