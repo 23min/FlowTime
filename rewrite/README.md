@@ -19,7 +19,6 @@ Published as private claude.ai artifacts; others can open them only once they ar
 | Page | Link | Source |
 | --- | --- | --- |
 | Field Guide | https://claude.ai/artifact/VmM2JELcUJa6xVtRBZoH4w | `pages/field-guide.html`: a survey of this repository at commit 412467e0; its paths are as they were then |
-| Restart Blueprint | https://claude.ai/artifact/86cuHmBJpxjY13m38VnKoV | `pages/restart-blueprint.html`: the plan as of 2026-12-13, frozen; `spec.md` is current |
 | Building Blocks | https://claude.ai/artifact/PwGNkMKjdG8Kb7C2pySafj | `pages/building-blocks/` |
 | Census Engine | https://claude.ai/artifact/4VE6Fo381wjFxvtJwojnvm | `pages/census-engine/` |
 | Derived Models | https://claude.ai/artifact/HNqTFgnjGuhE8S3buNRnFd | `pages/derived-models/` |
