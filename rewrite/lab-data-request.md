@@ -1,0 +1,52 @@
+# What FlowTime needs from an openshift-lab run
+
+**Version:** 1, for FlowTime's first replay of a lab run
+**Date:** 2026-12-14
+
+This is FlowTime's request to openshift-lab (`github.com/23min/openshift-lab`): what one load-test run has to deliver so that FlowTime can replay it, called a run bundle in FlowTime's spec (`spec.md`). The lab writes the exporter against it, in its own planning; FlowTime reads what the exporter writes. A later version asks for more only when a FlowTime step needs it.
+
+## Principles
+
+- **Raw, as the source returns it.** Each file is a source's API response, saved unchanged: no rates, percentiles, unit changes or reformatting. Every calculation happens once, in FlowTime.
+- **The manifest says what each file is.** It names each file's source, format and the query that produced it. FlowTime picks a reader by the format's name, and every reader yields the same internal series and spans, so another source later (Application Insights, for example) is one more format name and one more reader.
+- **Only what the first replay needs.** What is not asked for is listed below.
+
+## What one run delivers
+
+One folder per run, `runs/<run-id>/`, in the lab's data folder: `~/ProjectData/openshift-lab-dev/` on the host, which devcontainer-kit's `data_dir` answer mounts writable in the lab's container at `/workspaces/ProjectData/openshift-lab-dev/`. FlowTime's containers mount the same folder read-only (`readonly_data: [openshift-lab-dev]`), so FlowTime cannot change what the lab measured. A run's folder is written once and never changed, and holds everything FlowTime reads, so FlowTime needs nothing from the lab's repository. The window for every query is from 60 seconds before the run's start to 90 seconds after its end, as the lab's CPU measurements already use (D-0030).
+
+| What | Source | Format name |
+| --- | --- | --- |
+| A copy of the run record that `run.sh` writes to `loadtest/runs/<run-id>.json` | the file itself | `k6-run-record` |
+| k6's iterations, requests, dropped iterations, virtual users and request durations, for the run's `testid` | k6's Prometheus | `prometheus-query-json` |
+| For the receiver, encryption, storage and the two fakes: incoming requests, `http_server_requests_seconds_count`, `_sum` and `_bucket` | the cluster's Prometheus | `prometheus-query-json` |
+| For the receiver, encryption and storage: outgoing calls, `http_client_requests_seconds_count`, `_sum` and `_bucket` | the cluster's Prometheus | `prometheus-query-json` |
+| For the same five: CPU used and CPU throttling, `container_cpu_usage_seconds_total`, `container_cpu_cfs_periods_total`, `container_cpu_cfs_throttled_periods_total` | the cluster's Prometheus | `prometheus-query-json` |
+| Every span of at least 300 traces spread over the run | Elasticsearch, the data streams the gateway writes traces to (D-0035) | `elasticsearch-search-json` |
+| The configuration in force: each service's replicas, CPU requests and limits, image digest, and thread-pool size and queue (Quarkus's defaults where nothing is set, D-0022); k6's load settings | the deployed manifests and the run record | in the manifest |
+
+Prometheus series are raw samples with their own timestamps, not values resampled to a step: a range selector over the window, evaluated once at its end, returns them.
+
+The manifest (`manifest.json`) holds the format version (1), the run id, the window, the lab commit deployed, the configuration in force, and for each file its path, source, format name and query.
+
+## Checks
+
+The exporter runs these and records the results in the manifest; FlowTime's reader runs them again.
+
+1. Each service's incoming requests over the run equal k6's iterations.
+2. No series has a gap longer than one scrape interval inside the window.
+3. Every file in the folder is in the manifest, and every file the manifest names exists.
+4. Every sampled trace holds a span for each hop of the request's path: the receiver, encryption with its call to Vault, and storage with its calls to the two fakes.
+5. Elasticsearch holds every trace of the run: a count of the receiver's server spans in the window equals k6's iterations. The gateway is one replica and is not load-tested (D-0035), so this is checked on each run rather than assumed.
+
+## Not asked for
+
+- Every span of a run. A later version asks for it once a FlowTime step needs more than a sample; check 5 already shows whether Elasticsearch has them.
+- Derived numbers, dashboards, or metrics the gateway derives from spans.
+- Logs. They are in Elasticsearch with each request's trace and span ids (D-0036) when a step needs them.
+- Tempo. The spans come from Elasticsearch.
+
+## Open for the lab
+
+- The names of the data streams the gateway writes traces to, and the field layout of a span document: Elastic's own, which FlowTime's reader has to match.
+- How long exporting a ramp's sample takes, recorded once, so a later version knows what asking for every span costs.

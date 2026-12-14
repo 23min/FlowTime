@@ -180,8 +180,8 @@ The seeded rewrite's order of work (`rewrite/spec.md`) builds these features, an
 
 1. **Ingestion adapters and raw flow accounting** (F1's adapters, F2's first half; rewrite B1): read telemetry and check it for flow balance.
 2. **Topology from traces** (F7; rewrite B1): call graph, fan-out multipliers, synchronous or asynchronous edges.
-3. **Calibration with provenance and identifiability** (F1): fitted parameters, variability included, with ranges, and flags for what the data can't determine. Rewrite A4 reads a first set by hand from a run's bundle; rewrite B4 derives them from the configuration, spans and CPU.
-4. **Model residuals** (F2's second half; rewrite A4 by hand, then B4): needs step 3.
+3. **Calibration with provenance and identifiability** (F1): fitted parameters, variability included, with ranges, and flags for what the data can't determine. Rewrite A3 reads a first set by hand from a run's bundle; rewrite B4 derives them from the configuration, spans and CPU.
+4. **Model residuals** (F2's second half; rewrite A3 by hand, then B4): needs step 3.
 5. **Feedback mechanics** (F3; rewrite Stage C): blocking calls first, then timeouts and retries, then wasted work and goodput; modes come with the rewrite's next mechanisms (D). Each is accepted when it shrinks residuals on a real incident.
 6. **Observed tails and reliability flags** (F4; a future direction): independent of steps 3 to 5; can run alongside them.
 7. **Uncertainty bands** (F6; a future direction): needs the ranges from step 3.
