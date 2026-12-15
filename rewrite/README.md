@@ -12,6 +12,10 @@ Nothing here is implemented, and nothing here is authority for this repository's
 | `telemetry-analysis/spec.md` | Analysing a system from its telemetry: post-incident replay first, models derived rather than built, residuals as the main output. Figures in `telemetry-analysis/spec/`. |
 | `lab-data-request.md` | What an openshift-lab run delivers to FlowTime: the raw data, its manifest and the checks, for the lab's exporter to be written against. |
 
+## Premise check (Stage A)
+
+`premise-check/service.py` computes services step by step (`spec.md`, Stage A, A2), using the standard library only; `premise-check/check_service.py` checks it against closed forms, laws and numbers the spec states. Run it with a full Python 3.12: `uv run --python 3.12 --no-project python check_service.py` from `premise-check/`, since this repository's devcontainer has only Ubuntu's minimal Python, which lacks `dataclasses` and `json`.
+
 ## Pages
 
 Published as private claude.ai artifacts; others can open them only once they are shared.
