@@ -29,6 +29,10 @@ Prometheus series are raw samples with their own timestamps, not values resample
 
 The manifest (`manifest.json`) holds the format version (1), the run id, the window, the lab commit deployed, the configuration in force, and for each file its path, source, format name and query.
 
+## The first run
+
+FlowTime's first replay needs one ramp whose first step is low enough that the services barely wait: `STEPS=10:60,80:60,120:60,140:60,160:60,170:60,180:60,190:60,200:60 loadtest/run.sh`, D-0033's steps with 10 a second in front. It is run under the lab's own rules: its question and prediction written first, the operator's approval, and no step above 200 a second.
+
 ## Checks
 
 The exporter runs these and records the results in the manifest; FlowTime's reader runs them again.
