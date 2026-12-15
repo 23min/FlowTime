@@ -1,7 +1,7 @@
 # What FlowTime needs from an openshift-lab run
 
-**Version:** 1, for FlowTime's first replay of a lab run
-**Date:** 2026-12-14
+**Version:** 2, for FlowTime's first replay of a lab run
+**Date:** 2026-12-14, version 2 on 2026-12-15
 
 This is FlowTime's request to openshift-lab (`github.com/23min/openshift-lab`): what one load-test run has to deliver so that FlowTime can replay it, called a run bundle in FlowTime's spec (`spec.md`). The lab writes the exporter against it, in its own planning; FlowTime reads what the exporter writes. A later version asks for more only when a FlowTime step needs it.
 
@@ -22,6 +22,7 @@ One folder per run, `runs/<run-id>/`, in the lab's data folder: `~/ProjectData/o
 | For the receiver, encryption, storage and the two fakes: incoming requests, `http_server_requests_seconds_count`, `_sum` and `_bucket` | the cluster's Prometheus | `prometheus-query-json` |
 | For the receiver, encryption and storage: outgoing calls, `http_client_requests_seconds_count`, `_sum` and `_bucket` | the cluster's Prometheus | `prometheus-query-json` |
 | For the same five: CPU used and CPU throttling, `container_cpu_usage_seconds_total`, `container_cpu_cfs_periods_total`, `container_cpu_cfs_throttled_periods_total` | the cluster's Prometheus | `prometheus-query-json` |
+| For the same five: the process's CPU time, Micrometer's `process.cpu.time` counter on `/q/metrics`, sampled with the request counters every 5 seconds | the cluster's Prometheus | `prometheus-query-json` |
 | Every span of at least 300 traces spread over the run | Elasticsearch, the data streams the gateway writes traces to (D-0035) | `elasticsearch-search-json` |
 | The configuration in force: each service's replicas, CPU requests and limits, image digest, and thread-pool size and queue (Quarkus's defaults where nothing is set, D-0022); k6's load settings | the deployed manifests and the run record | in the manifest |
 
@@ -42,6 +43,7 @@ The exporter runs these and records the results in the manifest; FlowTime's read
 3. Every file in the folder is in the manifest, and every file the manifest names exists.
 4. Every sampled trace holds a span for each hop of the request's path: the receiver, encryption with its call to Vault, and storage with its calls to the two fakes.
 5. Elasticsearch holds every trace of the run: a count of the receiver's server spans in the window equals k6's iterations. The gateway is one replica and is not load-tested (D-0035), so this is checked on each run rather than assumed.
+6. Each service's CPU time from `process.cpu.time` is within 2% of the increase of its `container_cpu_usage_seconds_total`, both taken between the kubelet's last samples at or before the window's start and its end. FlowTime computes CPU per request from the 5-second counter, and the kubelet's series is the CPU the CPU limit throttles.
 
 ## Not asked for
 
@@ -54,3 +56,4 @@ The exporter runs these and records the results in the manifest; FlowTime's read
 
 - The names of the data streams the gateway writes traces to, and the field layout of a span document: Elastic's own, which FlowTime's reader has to match.
 - How long exporting a ramp's sample takes, recorded once, so a later version knows what asking for every span costs.
+- The name `/q/metrics` gives `process.cpu.time` in each service's native image, read once with `curl` before the exporter is written.
