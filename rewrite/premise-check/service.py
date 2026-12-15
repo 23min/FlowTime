@@ -12,10 +12,12 @@ step's utilization, and the fluid backlog, which grows when arrivals exceed capa
 from step to step. At or above capacity the standard formulas don't apply, and only the backlog
 counts. Times are in seconds, rates per second.
 """
+
 from dataclasses import dataclass, field
+from typing import Literal
 
 
-def erlang_c(servers, offered):
+def erlang_c(servers: int, offered: float) -> float:
     """Probability that an arriving request waits (M/M/k), for `servers` servers and offered load
     arrival rate x service time, below `servers`. Erlang B by its recursion, then Erlang C."""
     b = 1.0
@@ -24,7 +26,7 @@ def erlang_c(servers, offered):
     return servers * b / (servers - offered * (1 - b))
 
 
-def mean_wait_fcfs(arrival_rate, service_time, servers, ca2, cs2):
+def mean_wait_fcfs(arrival_rate: float, service_time: float, servers: int, ca2: float, cs2: float) -> float:
     """Mean wait before service, first come first served, below capacity: Allen-Cunneen, with the
     squared coefficients of variation of arrivals (ca2) and service (cs2). Exact for M/M/k, and
     with one server it is Pollaczek-Khinchine's M/G/1 result."""
@@ -34,14 +36,14 @@ def mean_wait_fcfs(arrival_rate, service_time, servers, ca2, cs2):
     return erlang_c(servers, offered) * service_time / (servers - offered) * (ca2 + cs2) / 2
 
 
-def mean_wait_ps(arrival_rate, service_time):
+def mean_wait_ps(arrival_rate: float, service_time: float) -> float:
     """Mean extra time from sharing one server among requests in progress, processor sharing,
     below capacity: the time at the server is service_time / (1 - utilization) (M/G/1-PS)."""
     rho = arrival_rate * service_time
     return service_time * rho / (1 - rho)
 
 
-def fluid_step(backlog, arrival_rate, capacity, duration):
+def fluid_step(backlog: float, arrival_rate: float, capacity: float, duration: float) -> tuple[float, float]:
     """The backlog at the end of a step, and its mean over the step: it changes at
     arrivals - capacity and never goes below zero."""
     rate = arrival_rate - capacity
@@ -56,16 +58,16 @@ def fluid_step(backlog, arrival_rate, capacity, duration):
 class Service:
     name: str
     cores: float
-    calls: list = field(default_factory=list)  # services or external dependencies, in call order
+    calls: list[str] = field(default_factory=list)  # services or external dependencies, in call order
     ca2: float = 1.0  # squared coefficient of variation of arrivals
     cs2: float = 1.0  # squared coefficient of variation of service
-    discipline: str = "fcfs"  # "fcfs" or "ps"
-    own: float = None  # a request's own time, measured; None means cpu / cores
+    discipline: Literal["fcfs", "ps"] = "fcfs"
+    own: float | None = None  # a request's own time, measured; None means cpu / cores
 
-    def capacity(self, cpu):
+    def capacity(self, cpu: float) -> float:
         return self.cores / cpu
 
-    def wait(self, arrival_rate, cpu):
+    def wait(self, arrival_rate: float, cpu: float) -> float:
         s = cpu / self.cores
         if self.discipline == "ps":
             return mean_wait_ps(arrival_rate, s)
@@ -74,18 +76,27 @@ class Service:
 
 @dataclass
 class Step:
-    latency: dict  # mean time a request spends at each service, its calls included
-    backlog: dict  # fluid backlog at each service at the end of the step
+    latency: dict[str, float]  # mean time a request spends at each service, its calls included
+    backlog: dict[str, float]  # fluid backlog at each service at the end of the step
 
 
-def replay_step(system, entry, arrival_rate, cpu, external, backlog, duration):
+def replay_step(
+    system: dict[str, Service],
+    entry: str,
+    arrival_rate: float,
+    cpu: dict[str, float],
+    external: dict[str, float],
+    backlog: dict[str, float],
+    duration: float,
+) -> Step:
     """One step of a system of services. Every request enters at `entry` and each service makes each
     of its calls once per request, so every service sees the entry's arrival rate. `cpu` gives each
     service's CPU per request, `external` the time of each dependency outside the system, and
     `backlog` each service's backlog at the start of the step (missing means none)."""
-    latency, ends = {}, {}
+    latency: dict[str, float] = {}
+    ends: dict[str, float] = {}
 
-    def time_at(name):
+    def time_at(name: str) -> float:
         if name in external:
             return external[name]
         service = system[name]
