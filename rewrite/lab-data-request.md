@@ -36,7 +36,7 @@ FlowTime's first replay needs one ramp whose first step is low enough that the s
 
 ## Checks
 
-The exporter runs these and records the results in the manifest; FlowTime's reader runs them again.
+The exporter runs these and records each result in the manifest, with the numbers it compared. FlowTime's reader runs checks 1 to 4 and 6 again from the folder's files, and reports check 5 as the manifest records it.
 
 1. Each service's incoming requests over the run equal k6's iterations.
 2. No series has a gap longer than one scrape interval inside the window.
