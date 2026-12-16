@@ -57,8 +57,8 @@ Find out, before the new repository or any Rust exists, whether a flow model exp
 
 ## Milestones
 
-- The reader: a run's folder into the replay's per-step inputs, with the request's checks · depends on: —
-- The replay and its verdict · depends on: the reader
+- `M-0073` — Read a lab run's folder into the replay's inputs, with the request's checks · depends on: —
+- `M-0074` — Replay the lab's ramp and record the premise check's verdict · depends on: `M-0073`
 
 ## References
 
