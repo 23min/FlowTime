@@ -32,7 +32,7 @@ Replay the lab's first ramp with step A2's program from the reader's inputs, lis
 
 - The reader milestone yields each step's inputs and the lab's latencies from a run's folder.
 - Step A2's `replay_step` in `rewrite/premise-check/service.py` computes one step of a system of services, with each service's backlog carried in.
-- Step A3's criteria, with the epic's knee questions settled, are fixed in `rewrite/spec.md` before the lab's first folder is read.
+- Step A3's criteria, its knee rules included, are fixed in `rewrite/spec.md` before the lab's first folder is read.
 
 ## Acceptance criteria
 
@@ -46,7 +46,7 @@ The replay runs step A2's program over the steps the reader yields, carrying eac
 
 ### AC-3 — The verdict applies step A3's two criteria
 
-The judge applies step A3's latency and knee criteria, as `rewrite/spec.md` states them, to the replayed and measured latencies. **Pass criterion**: for constructed latencies, a step inside the latency bound passes and one just outside fails, and a replayed knee at the lab's knee step or a neighbouring one passes while one two steps away fails. **Edge cases**: the 25% and 4 ms bounds exactly; the first step; a ramp in which a knee never appears, as the epic's open question settles it. **Code references**: `replay.py`; `test_replay.py`.
+The judge applies step A3's latency and knee criteria, as `rewrite/spec.md` states them, to the replayed and measured latencies. **Pass criterion**: for constructed latencies, a step inside the latency bound passes and one just outside fails, and a replayed knee at the lab's knee step or a neighbouring one passes while one two steps away fails. **Edge cases**: the 25% and 4 ms bounds exactly; the first step; a ramp with no knee, whose knee counts as one step past its last, and neither ramp having one, which the verdict records as untested. **Code references**: `replay.py`; `test_replay.py`.
 
 ### AC-4 — The lab's ramp is replayed and the verdict recorded
 
