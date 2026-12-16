@@ -38,11 +38,19 @@ Replay the lab's first ramp with step A2's program from the reader's inputs, lis
 
 ### AC-1 — The replay yields each service's latency per step
 
+The replay runs step A2's program over the steps the reader yields, carrying each service's backlog from step to step, with own time from the first step; the slow server of rule 7 is replayed alongside. **Pass criterion**: on a fixture folder, each step's replayed latency equals `replay_step` for that step's inputs and the backlog carried from the step before, and the slow-server replay uses own time CPU ÷ share. **Edge cases**: a step at or above a service's capacity carries its backlog into the next step; the first step is replayed and never judged. **Code references**: `rewrite/premise-check/replay.py`; `rewrite/premise-check/test_replay.py`.
+
 ### AC-2 — Residuals are listed per service and step, largest first
+
+**Pass criterion**: for given replayed and measured latencies, the list holds, per service and judged step, the replayed mean latency less the lab's and that difference as a share of the lab's, ordered by the share's size, largest first. **Edge cases**: equal shares keep step order; a step with no measured latency is listed as missing. **Code references**: `replay.py`; `test_replay.py`.
 
 ### AC-3 — The verdict applies step A3's two criteria
 
+The judge applies step A3's latency and knee criteria, as `rewrite/spec.md` states them, to the replayed and measured latencies. **Pass criterion**: for constructed latencies, a step inside the latency bound passes and one just outside fails, and a replayed knee at the lab's knee step or a neighbouring one passes while one two steps away fails. **Edge cases**: the 25% and 4 ms bounds exactly; the first step; a ramp in which a knee never appears, as the epic's open question settles it. **Code references**: `replay.py`; `test_replay.py`.
+
 ### AC-4 — The lab's ramp is replayed and the verdict recorded
+
+The replay runs on the lab's first ramp folder. **Pass criterion**: this milestone's Validation records the run id, the date, the FlowTime commit, each criterion's result and the residuals; `rewrite/spec.md` records the verdict in step A3 and in the row "A model derived from a run's telemetry explains the run" of "What is known and what isn't", and states whether Stage B starts. The criterion claims an observation and is met by the record. **Edge cases**: a miss is recorded the same way, and stops the plan for a rethink as step A3 says. **Code references**: `replay.py`; `rewrite/spec.md`.
 
 ## Constraints
 
