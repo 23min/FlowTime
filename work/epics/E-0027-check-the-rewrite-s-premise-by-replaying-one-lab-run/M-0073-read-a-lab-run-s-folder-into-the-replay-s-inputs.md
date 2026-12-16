@@ -62,7 +62,7 @@ The reader reruns the request's checks 1 to 4 and 6 from the folder's files and 
 
 ### AC-6 — The lab's first ramp folder is read and its report recorded
 
-Once the epic's knee questions are settled in `rewrite/spec.md`, the reader reads the lab's first ramp folder under `/workspaces/ProjectData/openshift-lab-dev/runs/`. **Pass criterion**: this milestone's Validation records the run id, the folder's path, each check's result, the per-step inputs, the date and the FlowTime commit that read it; openshift-lab's `M-0049` cites that record. The criterion claims an observation and is met by the record. **Edge cases**: a folder that fails a check is recorded as failing, with what failed, and the lab is told. **Code references**: `reader.py`.
+The reader reads the lab's first ramp folder under `/workspaces/ProjectData/openshift-lab-dev/runs/`. **Pass criterion**: this milestone's Validation records the run id, the folder's path, each check's result, the per-step inputs, the date and the FlowTime commit that read it; openshift-lab's `M-0049` cites that record. The criterion claims an observation and is met by the record. **Edge cases**: a folder that fails a check is recorded as failing, with what failed, and the lab is told. **Code references**: `reader.py`.
 
 ## Constraints
 
