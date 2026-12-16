@@ -43,8 +43,6 @@ Find out, before the new repository or any Rust exists, whether a flow model exp
 
 | Question | Blocking? | Resolution path |
 |---|---|---|
-| Which knee bounds "every judged step below the knee": the lab's or the replay's? | yes, before the lab's first folder is read | a decision, then an edit to step A3 in `rewrite/spec.md` |
-| What the knee criterion says when the lab's ramp or the replay never doubles its lowest step's latency | yes, before the lab's first folder is read | a decision, then an edit to step A3 in `rewrite/spec.md` |
 | The span document's field layout in Elasticsearch | yes, for the spread of own time | openshift-lab reads it at the start of its `M-0048` |
 | Whether Micrometer's `process.cpu.time` reads correctly in the services' native images | yes, for CPU per request | openshift-lab's check before it writes the exporter; a miss returns the CPU source to a decision |
 
