@@ -6,6 +6,19 @@ parent: E-0027
 depends_on:
     - M-0073
 tdd: required
+acs:
+    - id: AC-1
+      title: The replay yields each service's latency per step
+      status: open
+    - id: AC-2
+      title: Residuals are listed per service and step, largest first
+      status: open
+    - id: AC-3
+      title: The verdict applies step A3's two criteria
+      status: open
+    - id: AC-4
+      title: The lab's ramp is replayed and the verdict recorded
+      status: open
 ---
 ## Goal
 
@@ -22,6 +35,14 @@ Replay the lab's first ramp with step A2's program from the reader's inputs, lis
 - Step A3's criteria, with the epic's knee questions settled, are fixed in `rewrite/spec.md` before the lab's first folder is read.
 
 ## Acceptance criteria
+
+### AC-1 — The replay yields each service's latency per step
+
+### AC-2 — Residuals are listed per service and step, largest first
+
+### AC-3 — The verdict applies step A3's two criteria
+
+### AC-4 — The lab's ramp is replayed and the verdict recorded
 
 ## Constraints
 
