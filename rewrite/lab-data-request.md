@@ -1,7 +1,7 @@
 # What FlowTime needs from an openshift-lab run
 
-**Version:** 2, for FlowTime's first replay of a lab run
-**Date:** 2026-12-14, version 2 on 2026-12-15
+**Version:** 3, for FlowTime's first replay of a lab run
+**Date:** 2026-12-14, version 2 on 2026-12-15, version 3 on 2026-12-17
 
 This is FlowTime's request to openshift-lab (`github.com/23min/openshift-lab`): what one load-test run has to deliver so that FlowTime can replay it, called a run bundle in FlowTime's spec (`spec.md`). The lab writes the exporter against it, in its own planning; FlowTime reads what the exporter writes. A later version asks for more only when a FlowTime step needs it.
 
@@ -24,11 +24,22 @@ One folder per run, `runs/<run-id>/`, in the lab's data folder: `~/ProjectData/o
 | For the same five: CPU used and CPU throttling, `container_cpu_usage_seconds_total`, `container_cpu_cfs_periods_total`, `container_cpu_cfs_throttled_periods_total` | the cluster's Prometheus | `prometheus-query-json` |
 | For the same five: the process's CPU time, Micrometer's `process.cpu.time` counter on `/q/metrics`, sampled with the request counters every 5 seconds | the cluster's Prometheus | `prometheus-query-json` |
 | Every span of at least 300 traces spread over the run | Elasticsearch, the data streams the gateway writes traces to (D-0035) | `elasticsearch-search-json` |
-| The configuration in force: each service's replicas, CPU requests and limits, image digest, and thread-pool size and queue (Quarkus's defaults where nothing is set, D-0022); k6's load settings | the deployed manifests and the run record | in the manifest |
+| The configuration in force: each service's replicas and CPU limit | the deployed manifests | in the manifest |
 
 Prometheus series are raw samples with their own timestamps, not values resampled to a step: a range selector over the window, evaluated once at its end, returns them.
 
-The manifest (`manifest.json`) holds the format version (1), the run id, the window, the lab commit deployed, the configuration in force, and for each file its path, source, format name and query.
+The manifest (`manifest.json`) is JSON with camelCase names. It holds:
+
+- `formatVersion`: 1, the version of this layout;
+- `runId`, and the `window`'s `start` and `end` in UTC (RFC 3339);
+- `labCommit`: the lab commit deployed;
+- `configuration.services`: for each service, its `name`, `replicas` and `cpuLimit` as the deployed manifest writes it;
+- `files`: for each file, its `path` in the folder, `source` and `format`, and for a query's answer the query sent: for Prometheus, the PromQL `query`, evaluated at the window's end, and the `serviceLabel`, the label whose value names the service (`job` on the services' own series, `container` on the kubelet's); for Elasticsearch, the search body as `query` and the `dataStream` searched;
+- `checks`: for each check below, its number, whether it `passed`, and the numbers it `compared`.
+
+k6's load settings are the run record's `load_model`. `run-manifest.example.json`, beside this request, is an example with one file of each format and two of the six checks.
+
+The span fields in the example's Elasticsearch query, such as `trace_id`, are the lab's to confirm with the span layout (Open for the lab).
 
 ## The first run
 
