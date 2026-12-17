@@ -1,7 +1,7 @@
 ---
 id: E-0027
 title: Check the rewrite's premise by replaying one lab run
-status: proposed
+status: active
 ---
 ## Goal
 
