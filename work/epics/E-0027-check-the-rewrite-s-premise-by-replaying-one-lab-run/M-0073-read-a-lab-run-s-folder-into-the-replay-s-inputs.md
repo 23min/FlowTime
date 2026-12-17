@@ -1,7 +1,7 @@
 ---
 id: M-0073
 title: Read a lab run's folder into the replay's inputs
-status: draft
+status: in_progress
 parent: E-0027
 tdd: required
 acs:
