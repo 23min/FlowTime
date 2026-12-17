@@ -1,0 +1,36 @@
+{
+  "formatVersion": 1,
+  "runId": "loadtest-20261218T101500Z",
+  "window": { "start": "2026-12-18T10:14:00Z", "end": "2026-12-18T10:25:30Z" },
+  "labCommit": "69d4135c",
+  "configuration": {
+    "services": [
+      { "name": "receiver", "replicas": 1, "cpuLimit": "200m" }
+    ]
+  },
+  "files": [
+    { "path": "run-record.json", "source": "loadtest/run.sh", "format": "k6-run-record" },
+    {
+      "path": "prometheus/http_server_requests_seconds_count.json",
+      "source": "user-workload Prometheus",
+      "format": "prometheus-query-json",
+      "query": "http_server_requests_seconds_count{namespace=\"lab\"}[690s]",
+      "serviceLabel": "job"
+    },
+    {
+      "path": "elasticsearch/traces-001.json",
+      "source": "Elasticsearch",
+      "format": "elasticsearch-search-json",
+      "dataStream": "traces-*.otel-*",
+      "query": { "size": 1000, "query": { "terms": { "trace_id": ["4bf92f3577b34da6a3ce929d0e0e4736"] } } }
+    }
+  ],
+  "checks": [
+    {
+      "check": 1,
+      "passed": true,
+      "compared": { "k6Iterations": 75000, "receiver": 75000, "encryption": 75000, "storage": 75000, "fake-postgres": 75000, "fake-blobstore": 75000 }
+    },
+    { "check": 5, "passed": true, "compared": { "k6Iterations": 75000, "receiverServerSpans": 75000 } }
+  ]
+}
