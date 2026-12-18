@@ -40,7 +40,16 @@
             ]
           }
         },
-        "aggs": { "arrivals": { "date_histogram": { "field": "@timestamp", "fixed_interval": "1s" } } }
+        "aggs": {
+          "arrivals": {
+            "date_histogram": {
+              "field": "@timestamp",
+              "fixed_interval": "1s",
+              "min_doc_count": 0,
+              "extended_bounds": { "min": "2026-12-18T10:14:00Z", "max": "2026-12-18T10:25:29Z" }
+            }
+          }
+        }
       }
     }
   ],

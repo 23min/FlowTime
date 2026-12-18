@@ -1,14 +1,14 @@
 # What FlowTime needs from an openshift-lab run
 
-**Version:** 4, for FlowTime's first replay of a lab run
-**Date:** 2026-12-14, version 2 on 2026-12-15, versions 3 and 4 on 2026-12-17
+**Version:** 5, for FlowTime's first replay of a lab run
+**Date:** 2026-12-14, version 2 on 2026-12-15, versions 3 and 4 on 2026-12-17, version 5 on 2026-12-18
 
 This is FlowTime's request to openshift-lab (`github.com/23min/openshift-lab`): what one load-test run has to deliver so that FlowTime can replay it, called a run bundle in FlowTime's spec (`spec.md`). The lab writes the exporter against it, in its own planning; FlowTime reads what the exporter writes. A later version asks for more only when a FlowTime step needs it.
 
 ## Principles
 
 - **The system's own telemetry only.** FlowTime reads what the system under test records, never the load generator's measurements, since an incident has no load generator to ask. The manifest describes the experiment: the configuration in force and the ramp's steps.
-- **Raw, as the source returns it.** Each file is a source's API response, saved unchanged: no rates, percentiles, unit changes or reformatting. Every calculation happens once, in FlowTime.
+- **Raw, as the source returns it.** Each file is a source's API response, saved unchanged: no rates, percentiles, unit changes or reformatting. Every calculation happens once, in FlowTime, which never fills a gap: a folder with one fails check 2, and the run is repeated.
 - **The manifest says what each file is.** It names each file's source, format and the query that produced it. FlowTime picks a reader by the format's name, and every reader yields the same internal series and spans, so another source later (Application Insights, for example) is one more format name and one more reader.
 - **Only what the first replay needs.** What is not asked for is listed below.
 
@@ -23,7 +23,7 @@ One folder per run, `runs/<run-id>/`, in the lab's data folder: `~/ProjectData/o
 | For the same five: CPU used and CPU throttling, `container_cpu_usage_seconds_total`, `container_cpu_cfs_periods_total`, `container_cpu_cfs_throttled_periods_total` | the cluster's Prometheus | `prometheus-query-json` |
 | For the same five: the process's CPU time, Micrometer's `process.cpu.time` counter on `/q/metrics`, sampled with the request counters every 5 seconds | the cluster's Prometheus | `prometheus-query-json` |
 | Every span of at least 300 traces spread over the run | Elasticsearch, the data streams the gateway writes traces to (D-0035) | `elasticsearch-search-json` |
-| The receiver's arrivals: its server spans counted by start time, in 1-second buckets over the window, by a search with `size` 0 whose one aggregation is a date histogram | Elasticsearch, the same data streams | `elasticsearch-date-histogram-json` |
+| The receiver's arrivals: its server spans counted by start time, in 1-second buckets over the window, by a search with `size` 0 whose one aggregation is a date histogram, with `min_doc_count` 0 and `extended_bounds` set to the window, so every second has a bucket and an empty one means no arrivals | Elasticsearch, the same data streams | `elasticsearch-date-histogram-json` |
 | The configuration in force: each service's replicas and CPU limit | the deployed manifests | in the manifest |
 | The ramp's steps: when the ramp started and each step's length | the load test as run | in the manifest |
 

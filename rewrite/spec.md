@@ -1,7 +1,7 @@
 # FlowTime Seeded Rewrite
 
 **Status:** Decided direction, being specified. Nothing described here is built, and the new repository does not exist yet.
-**Date:** 2026-10-17, revised 2026-10-18, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16 and 2026-12-17
+**Date:** 2026-10-17, revised 2026-10-18, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17 and 2026-12-18
 
 FlowTime restarts in a new repository, seeded with the parts of today's Rust engine that work and checked against a new oracle built from the concept spec and from queueing theory. The C# engine, both .NET services, the Blazor UI and the existing planning prose stay behind in this repository, which is archived read-only.
 
@@ -363,7 +363,7 @@ Needs the new repository.
 
 1. **B0 New repository, gate first.** Starts once aiwf ships the fewer-planning-commits path that its E-0100 models (decision 2). Generate the devcontainer with devcontainer-kit (answers below), create the Cargo workspace, run `aiwf init`, install the CUE recipe, and set up the gate (decision 4), with the oracle under its guarded paths. Move `rewrite/` in, and copy the formula layer: evaluator, plan and expression parser. Tag this repository, point its README and GitHub description to `flowtime2`, and archive it read-only under its name `FlowTime`, so no link to it breaks, keeping it runnable for second opinions.
    *Done when* a failing test, a fixture the schema wrongly accepts, and a builder change to an oracle path each fail the pull request.
-2. **B1 Ingest and flow accounting.** Read a run's bundle (`lab-data-request.md`) through one reader per format, chosen by the format name its manifest gives each file. Prometheus's query JSON and Elasticsearch's search JSON come first; every reader yields the same per-hop series and spans, so another source, such as Application Insights, is one more reader here and one more parser in A3's reader, which checks these readers from the oracle side. Take the call graph and call order from the spans, and balance each hop's flow with no model (telemetry-analysis F1's adapters, F7, F2's first half).
+2. **B1 Ingest and flow accounting.** Read a run's bundle (`lab-data-request.md`) through one reader per format, chosen by the format name its manifest gives each file. Prometheus's query JSON and Elasticsearch's search JSON come first; every reader yields the same per-hop series and spans, so another source, such as Application Insights, is one more reader here and one more parser in A3's reader, which checks these readers from the oracle side. Take the call graph and call order from the spans, and balance each hop's flow with no model (telemetry-analysis F1's adapters, F7, F2's first half). A gap in a series is never filled: the bins it touches are marked unknown, stay unknown through the replay, and are left out of judging.
    *Done when* the request's checks pass when the reader runs them, its per-step series from the lab's bundles match A3's reader's to rounding, the call graph equals the lab's call path (rule 8), and every imbalance in the lab's bundles is listed and explained.
 3. **B2 Page, telemetry only.** One HTML page that draws the files B1 writes: the topology from the data, a time scrubber and per-hop charts, in SVG, with no framework and no server.
    *Done when* a browser test opens a bundle's output and scrubbing moves every view.
