@@ -4,18 +4,12 @@
   "window": { "start": "2026-12-18T10:14:00Z", "end": "2026-12-18T10:25:30Z" },
   "labCommit": "69d4135c",
   "ramp": { "start": "2026-12-18T10:15:00Z", "stepSeconds": [60, 60, 60, 60, 60, 60, 60, 60, 60] },
-  "configuration": {
-    "services": [
-      { "name": "receiver", "replicas": 1, "cpuLimit": "200m" }
-    ]
-  },
   "files": [
     {
       "path": "prometheus/http_server_requests_seconds_count.json",
       "source": "user-workload Prometheus",
       "format": "prometheus-query-json",
-      "query": "http_server_requests_seconds_count{namespace=\"lab\"}[690s]",
-      "serviceLabel": "job"
+      "query": "http_server_requests_seconds_count{namespace=\"lab\"}[690s]"
     },
     {
       "path": "elasticsearch/traces-001.json",
