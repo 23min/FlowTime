@@ -36,7 +36,27 @@ FlowTime starts at files that someone has already saved. How they were fetched i
 
 ## Visits: one row per piece of work, if the source has them
 
-`item`, `place`, `arrived`, `started`, `ended`, `outcome` (finished, failed or left), and where known `kind`, `server` and `parent`. Slices are built from visits by code every translator shares. Visits are kept because slices don't show how much the time per piece varies, which waiting depends on.
+`item`, `place`, `arrived`, `started`, `ended`, `outcome` (finished, failed or left), and where known `kind`, `server` and `parent`. When the visits are all the work there was, slices are built from them by code every translator shares. Visits are kept because slices don't show how much the time per piece varies, which waiting depends on.
+
+## When only some of the work was traced
+
+Many systems keep a small share of their traces, such as 1 in 200, while their metrics still count every request. A recording therefore says what its visits are, in `visits_are`, and which share was kept, in `share_kept`, if that is known:
+
+| `visits_are` | Counts and average times | Who calls whom, in what order | How much times vary |
+| --- | --- | --- | --- |
+| `all` | from the visits | from the visits | from the visits |
+| `random sample` | from the source's own metrics, or unknown without them | from the visits | from the visits, roughly |
+| `selected`, for example every slow or failed request and few others | from the source's own metrics, or unknown without them | from the visits | unknown |
+
+If a source doesn't say, its visits count as `selected`. A count is never scaled up from a sample, and a link that a sample doesn't show may still exist.
+
+The shop's traces are complete, so thinning them out shows the difference (`evidence/measurements/input-tables/sampled_traces.py`; each range holds nine out of ten tries; how much times vary is their variance over their squared average):
+
+| Traces kept | Orders seen | Average page time | How much page times vary | Links found |
+| --- | --- | --- | --- | --- |
+| Every trace | 669 | 237 ms | 1.1 | 13 |
+| 1 in 200, at random | 1 to 6 | 198 to 284 ms | 0.8 to 1.4 | 13 |
+| The slowest 1 in 100, and 1 in 200 of all | 15 to 20 | 965 to 993 ms | 0.3 to 0.4 | 13 |
 
 ## The same tables from three sources
 
@@ -76,7 +96,7 @@ The fault shows in `worked`: CPU use rises about forty-fold. The CPU metric's un
 
 A translator is a short module of code, since its rules don't fit a settings file. For the shop, one rule is that health checks are not work. Reading a Prometheus or Elasticsearch file, turning a counter into amounts per slice, and building slices from visits are shared by all translators.
 
-When a source counts the same thing in two ways, the translator compares them and reports the difference. In the shop's data, a service's own request counter shows twice as many requests as the traces. The traces agree with the count taken outside the shop, 766 page requests a minute against 754, so the counter counts every request twice.
+When a source counts the same thing in two ways, the translator compares them and reports the difference. If the visits are a sample, it compares average times instead: when those from the traces and the metrics disagree, the sample wasn't random. In the shop's data, a service's own request counter shows twice as many requests as the traces. The traces agree with the count taken outside the shop, 766 page requests a minute against 754, so the counter counts every request twice.
 
 ## Is a dataset suitable?
 
