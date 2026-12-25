@@ -4,6 +4,22 @@ title: Replay a bank's phone calls and judge the result
 status: draft
 parent: E-0027
 tdd: required
+acs:
+    - id: AC-1
+      title: A month of calls becomes visits and slices
+      status: open
+    - id: AC-2
+      title: The program computes waits when people give up
+      status: open
+    - id: AC-3
+      title: The replay sees only arrivals and agents of the judged month
+      status: open
+    - id: AC-4
+      title: The judge applies the pass mark
+      status: open
+    - id: AC-5
+      title: February is replayed once and the result recorded
+      status: open
 ---
 ## Goal
 
@@ -20,6 +36,16 @@ Find out whether FlowTime explains real waiting: replay a month of a bank's phon
 - Only January's file has been opened. February's stays closed until the last criterion.
 
 ## Acceptance criteria
+
+### AC-1 — A month of calls becomes visits and slices
+
+### AC-2 — The program computes waits when people give up
+
+### AC-3 — The replay sees only arrivals and agents of the judged month
+
+### AC-4 — The judge applies the pass mark
+
+### AC-5 — February is replayed once and the result recorded
 
 ## Constraints
 
