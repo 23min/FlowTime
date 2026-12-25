@@ -16,6 +16,7 @@ acs:
     - id: AC-3
       title: The replay sees only arrivals and agents of the judged month
       status: open
+      tdd_phase: red
     - id: AC-4
       title: The judge applies the pass mark
       status: open
