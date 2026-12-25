@@ -3,17 +3,21 @@
 Run from this folder: uv run pytest
 """
 
+import math
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from service import (
     Service,
+    Stretch,
     erlang_c,
     fluid_step,
     mean_wait_fcfs,
     mean_wait_ps,
     replay_step,
+    run_queue,
 )
 
 
@@ -165,3 +169,105 @@ def test_own_time() -> None:
         duration=60,
     )
     assert slow.latency["a"] == pytest.approx(same.latency["a"])
+
+
+# People who give up waiting: run_queue, from one stretch of time to the next.
+
+
+def poisson(mean: float, count: int) -> list[float]:
+    return [math.exp(k * math.log(mean) - mean - math.lgamma(k + 1)) for k in range(count)]
+
+
+def settled(arrival_rate: float, servers: int, service_time: float, patience: float) -> Stretch:
+    """An hour of a queue that has already run for many service times."""
+    start = run_queue([1.0], arrival_rate, servers, service_time, patience, 200 * service_time).state
+    return run_queue(start, arrival_rate, servers, service_time, patience, 3600)
+
+
+@pytest.mark.parametrize(("servers", "load"), [(1, 0.7), (3, 2.4), (11, 9.0)])
+def test_with_endless_patience_the_wait_is_the_standard_formulas(servers: int, load: float) -> None:
+    hour = settled(load / 180, servers, 180, math.inf)
+
+    calls = load / 180 * 3600
+    assert hour.waiting / calls == pytest.approx(mean_wait_fcfs(load / 180, 180, servers, 1, 1), rel=1e-3)
+    assert hour.left == 0
+
+
+@pytest.mark.parametrize(("servers", "load"), [(1, 0.7), (3, 2.4), (11, 14.0)])
+def test_with_no_patience_the_share_who_leave_is_erlang_b(servers: int, load: float) -> None:
+    hour = settled(load / 180, servers, 180, 0)
+
+    blocked = poisson(load, servers + 1)
+    assert hour.left / (load / 180 * 3600) == pytest.approx(blocked[servers] / sum(blocked), rel=1e-6)
+    assert hour.waiting == 0
+
+
+@pytest.mark.parametrize("seconds", [60, 600, 6000])
+@pytest.mark.parametrize("servers", [0, 2, 20])
+def test_when_patience_equals_the_service_time_the_number_inside_is_poisson(
+    servers: int, seconds: float
+) -> None:
+    """A piece then leaves at the same rate, waiting or worked on, so servers make no difference."""
+    state = run_queue(
+        [1.0], arrival_rate=0.05, servers=servers, service_time=180, patience=180, seconds=seconds
+    ).state
+
+    expected = poisson(0.05 * 180 * (1 - math.exp(-seconds / 180)), len(state))
+    assert state == pytest.approx(expected, abs=1e-9)
+
+
+def test_a_queue_built_up_in_one_stretch_is_worked_off_in_the_next() -> None:
+    rush = run_queue(
+        [1.0], arrival_rate=20 / 180, servers=10, service_time=180, patience=math.inf, seconds=1800
+    )
+    after = run_queue(
+        rush.state, arrival_rate=5 / 180, servers=10, service_time=180, patience=math.inf, seconds=1800
+    )
+    quiet = run_queue(
+        [1.0], arrival_rate=5 / 180, servers=10, service_time=180, patience=math.inf, seconds=1800
+    )
+
+    assert sum(k * p for k, p in enumerate(rush.state)) == pytest.approx(1800 * (20 - 10) / 180, rel=0.2)
+    assert after.waiting > 50 * quiet.waiting
+
+
+def test_without_servers_everyone_waits_until_they_give_up() -> None:
+    hour = run_queue([1.0], arrival_rate=0.01, servers=0, service_time=180, patience=60, seconds=36000)
+
+    assert hour.finished == 0
+    assert hour.waiting / (0.01 * 36000) == pytest.approx(60, rel=0.01)
+
+
+def test_when_nothing_can_happen_those_inside_just_wait() -> None:
+    stretch = run_queue(
+        [0, 0, 1.0], arrival_rate=0, servers=0, service_time=180, patience=math.inf, seconds=60
+    )
+
+    assert stretch == Stretch(waiting=120, finished=0, left=0, state=[0, 0, 1])
+
+
+def test_when_a_server_goes_home_those_without_patience_leave() -> None:
+    stretch = run_queue([0, 0, 0, 1.0], arrival_rate=0, servers=1, service_time=180, patience=0, seconds=1e-6)
+
+    assert stretch.left == pytest.approx(2)
+
+
+@given(
+    arrival_rate=st.floats(0, 0.2),
+    servers=st.integers(0, 12),
+    service_time=st.floats(20, 600),
+    patience=st.one_of(st.just(0.0), st.just(math.inf), st.floats(20, 2000)),
+    seconds=st.floats(1, 1800),
+    inside=st.integers(0, 30),
+)
+def test_every_piece_is_accounted_for(
+    arrival_rate: float, servers: int, service_time: float, patience: float, seconds: float, inside: int
+) -> None:
+    stretch = run_queue([0.0] * inside + [1.0], arrival_rate, servers, service_time, patience, seconds)
+
+    assert sum(stretch.state) == pytest.approx(1)
+    assert min(stretch.state) >= 0
+    left_inside = sum(k * p for k, p in enumerate(stretch.state))
+    assert inside + arrival_rate * seconds == pytest.approx(
+        stretch.finished + stretch.left + left_inside, rel=1e-6
+    )
