@@ -33,7 +33,7 @@ Find out whether FlowTime explains real waiting: replay a month of a bank's phon
 ## Context
 
 - `rewrite/input-tables.md` defines the tables and shows four real rows from the calls of 3 January 1999. `rewrite/evidence/measurements/input-tables/examples.py` produced them.
-- `rewrite/premise-check/service.py` computes waits from the standard formulas and assumes that nobody gives up. In January, 4,299 of 31,599 calls ended with the caller hanging up.
+- `rewrite/premise-check/service.py` computes waits from the standard formulas and assumes that nobody gives up. In January, 3,101 of the 30,119 calls that reached the agents ended with the caller giving up.
 - Only January's file has been opened. February's stays closed until the last criterion.
 
 ## Acceptance criteria
