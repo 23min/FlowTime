@@ -1,6 +1,6 @@
 ---
 id: E-0027
-title: Check the rewrite's premise by replaying one lab run
+title: Check FlowTime's idea on real recordings before the rewrite
 status: active
 ---
 ## Goal
