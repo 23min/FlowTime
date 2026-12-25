@@ -8,7 +8,7 @@ acs:
     - id: AC-1
       title: A month of calls becomes visits and slices
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-2
       title: The program computes waits when people give up
       status: open
