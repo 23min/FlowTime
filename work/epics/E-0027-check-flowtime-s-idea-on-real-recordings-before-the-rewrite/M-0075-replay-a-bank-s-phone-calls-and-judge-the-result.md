@@ -53,11 +53,11 @@ Per half hour, the replay takes the calls that arrived and the agents on duty fr
 
 ### AC-4 — The judge applies the pass mark
 
-The judge compares the computed values and the simple guess with the real ones, as step A3 defines them. **Pass criterion**: an error of exactly half the guess's passes and one just above it fails, separately for the mean wait and for the share who give up. **Edge cases**: half hours are weighted by their calls; a half hour with an unknown value is left out and counted as such. **Code references**: `rewrite/premise-check/judge.py`; `rewrite/premise-check/test_judge.py`.
+The judge sets FlowTime's error beside those of the simple guess and of a perfect model, as step A3 defines them. **Pass criterion**: an error exactly midway between the two passes and one just above it fails, separately for the mean wait and for the share who give up; a month played out at random by FlowTime's own rules, with the judged month's arrivals and agents, has on average the waits and give-ups FlowTime computes. **Edge cases**: half hours are weighted by their calls; a half hour with an unknown value is left out and counted as such; a guess no worse than a perfect model is recorded as untested. **Code references**: `rewrite/premise-check/judge.py`; `rewrite/premise-check/test_judge.py`.
 
 ### AC-5 — February is replayed once and the result recorded
 
-After the four criteria above are met and the program is committed, February's file is opened and replayed once. **Pass criterion**: this milestone's Validation records the date, the FlowTime commit, both errors beside the guess's, the verdict, and the half hours with the largest differences; `rewrite/spec.md` records the verdict. The criterion claims an observation and is met by the record. **Edge cases**: a miss is recorded the same way. **Code references**: `rewrite/premise-check/calls.py`; `rewrite/spec.md`.
+After the four criteria above are met and the program is committed, February's file is opened and replayed once. **Pass criterion**: this milestone's Validation records the date, the FlowTime commit, FlowTime's errors beside the guess's and a perfect model's, the verdict, and the half hours with the largest differences; `rewrite/spec.md` records the verdict. The criterion claims an observation and is met by the record. **Edge cases**: a miss is recorded the same way. **Code references**: `rewrite/premise-check/calls.py`; `rewrite/spec.md`.
 
 ## Constraints
 
