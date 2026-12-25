@@ -11,64 +11,27 @@ RCAEVAL_CASE_FOLDER  re2ob_checkoutservice_cpu_1 from huggingface.co/datasets/ph
 LAB_RUN_FOLDER       runs/loadtest-20261223T143312Z from openshift-lab, recorded while the lab was idle
 """
 
-import io
 import json
 import sys
-import zipfile
 from collections import defaultdict
-from dataclasses import dataclass
 from pathlib import Path
 
 import pyarrow.parquet as pq
+
+sys.path.insert(0, str(Path(__file__).parents[3] / "premise-check"))
+from calls import DAY, read_month  # noqa: E402
+from tables import Visit, slices  # noqa: E402
 
 COLUMNS = (
     "place slice arrived finished failed left inside time_inside time_waiting time_calls worked servers"
 ).split()
 
 
-@dataclass(frozen=True)
-class Visit:
-    """One piece of work at one place; times in seconds, None where the source does not say."""
-
-    place: str
-    arrived: float
-    started: float | None
-    ended: float
-    outcome: str  # finished, failed or left
-    server: str | None = None
-    on_calls: float | None = None
-
-
 def rows(visits: list[Visit], start: float, seconds: float, count: int, label) -> list[dict]:
-    out = []
-    for i in range(count):
-        a, b = start + i * seconds, start + (i + 1) * seconds
-        ending = [v for v in visits if a <= v.ended < b]
-        done = [v for v in ending if v.outcome != "left"]
-        by_server = [
-            v for v in visits if v.server and v.started is not None and v.started < b and v.ended > a
-        ]
-        out.append(
-            {
-                "place": visits[0].place,
-                "slice": label(a),
-                "arrived": sum(a <= v.arrived < b for v in visits),
-                "finished": len(done),
-                "failed": sum(v.outcome == "failed" for v in done),
-                "left": len(ending) - len(done),
-                "inside": sum(v.arrived < b <= v.ended for v in visits),
-                "time_inside": sum(v.ended - v.arrived for v in done),
-                "time_waiting": sum(v.started - v.arrived for v in done)
-                if done and all(v.started is not None for v in done)
-                else None,
-                "time_calls": sum(v.on_calls for v in done)
-                if done and all(v.on_calls is not None for v in done)
-                else None,
-                "worked": sum(min(v.ended, b) - max(v.started, a) for v in by_server) if by_server else None,
-                "servers": len({v.server for v in by_server}) if by_server else None,
-            }
-        )
-    return out
+    return [
+        {"place": visits[0].place, "slice": label(r.start), **vars(r)}
+        for r in slices(visits, start, seconds, count)
+    ]
 
 
 def show(title: str, table: list[dict], columns=COLUMNS) -> None:
@@ -87,32 +50,9 @@ def clock(t: float) -> str:
 
 
 def bank(path: str) -> None:
-    archive = zipfile.ZipFile(path)
-    lines = io.TextIOWrapper(archive.open(archive.namelist()[0]), encoding="latin-1").read().splitlines()
-    names = ["row", *(h.strip('"') for h in lines[0].split())]
-    days = defaultdict(list)
-    for line in lines[1:]:
-        call = dict(zip(names, (c.strip('"') for c in line.split()), strict=True))
-        days[call["date"]].append(call)
-
-    def at(text: str) -> float:
-        h, m, s = text.split(":")
-        return int(h) * 3600 + int(m) * 60 + int(s)
-
-    def visits(calls):
-        for c in calls:
-            queued, served = c["q_start"] != "0:00:00", c["outcome"] == "AGENT"
-            if served:
-                arrived = at(c["q_start"]) if queued else at(c["ser_start"])
-                yield Visit("agents", arrived, at(c["ser_start"]), at(c["ser_exit"]), "finished", c["server"])
-            elif queued and c["outcome"] == "HANG":
-                yield Visit("agents", at(c["q_start"]), None, at(c["q_exit"]), "left")
-
-    day, calls = max(days.items(), key=lambda d: len(d[1]))
-    show(
-        f"Bank, 19{day[:2]}-{day[2:4]}-{day[4:]}, the busiest day of January",
-        rows(list(visits(calls)), 10 * 3600, 300, 4, clock),
-    )
+    ten_on_the_third = 2 * DAY + 10 * 3600
+    title = "Bank, 1999-01-03, the busiest day of January"
+    show(title, rows(read_month(Path(path)).visits, ten_on_the_third, 300, 4, lambda t: clock(t % DAY)))
 
 
 def rcaeval(folder: str) -> None:

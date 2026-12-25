@@ -1,0 +1,181 @@
+"""Tests for calls.py: a month of the bank's calls as visits.
+
+The rows of 3 January 1999 need the real file, which is not committed: data/calls-1999-01.zip, from the
+source named in rewrite/input-tables.md.
+
+Run from this folder: uv run pytest
+"""
+
+import re
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from calls import CallsError, read_month
+from tables import Visit, slices
+
+JANUARY = Path(__file__).parent / "data" / "calls-1999-01.zip"
+HEADER = (
+    '"vru.line" "call_id" "customer_id" "priority" "type" "date" "vru_entry" "vru_exit" "vru_time" "q_start" '
+    '"q_exit" "q_time" "outcome" "ser_start" "ser_exit" "ser_time" "server" "day.of.week"'
+).replace(" ", "\t")
+NEVER = "0:00:00"
+DAY = 86400
+
+
+def call(
+    outcome: str,
+    date="990102",
+    menu="10:00:00",
+    queue=(NEVER, NEVER),
+    service=(NEVER, NEVER),
+    server="NO_SERVER",
+):
+    fields = [
+        "AA0101",
+        "7",
+        "0",
+        "2",
+        "PS",
+        date,
+        menu,
+        menu,
+        "0",
+        *queue,
+        "0",
+        outcome,
+        *service,
+        "0",
+        server,
+        "sunday",
+    ]
+    return fields
+
+
+def month(folder: Path, *calls: list[str], header: str = HEADER) -> Path:
+    lines = [header, *("\t".join([f'"{i}"', *(f'"{f}"' for f in c)]) for i, c in enumerate(calls, 1))]
+    path = folder / "month.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("month.txt", "\n".join(lines) + "\n")
+    return path
+
+
+def at(day: int, hours: int, minutes: int, seconds: int = 0) -> float:
+    return (day - 1) * DAY + hours * 3600 + minutes * 60 + seconds
+
+
+def test_a_call_that_queued_waits_until_an_agent_answers(tmp_path: Path) -> None:
+    path = month(
+        tmp_path,
+        call("AGENT", queue=("10:00:00", "10:01:10"), service=("10:01:10", "10:05:00"), server="VICKY"),
+    )
+
+    assert read_month(path).visits == [
+        Visit("agents", at(2, 10, 0), at(2, 10, 1, 10), at(2, 10, 5), "finished", "VICKY")
+    ]
+
+
+def test_a_call_answered_at_once_does_not_wait(tmp_path: Path) -> None:
+    path = month(tmp_path, call("AGENT", service=("10:00:02", "10:05:00"), server="VICKY"))
+
+    assert read_month(path).visits == [
+        Visit("agents", at(2, 10, 0, 2), at(2, 10, 0, 2), at(2, 10, 5), "finished", "VICKY")
+    ]
+
+
+def test_a_caller_who_hangs_up_in_the_queue_leaves(tmp_path: Path) -> None:
+    path = month(tmp_path, call("HANG", queue=("10:00:00", "10:02:00")))
+
+    assert read_month(path).visits == [Visit("agents", at(2, 10, 0), None, at(2, 10, 2), "left")]
+
+
+def test_calls_that_never_reached_the_agents_are_left_out_and_counted(tmp_path: Path) -> None:
+    path = month(
+        tmp_path,
+        call("HANG"),
+        call("PHANTOM", queue=("10:00:00", "10:00:16"), service=("10:00:16", "10:00:43")),
+        call("PHANTOM"),
+    )
+
+    read = read_month(path)
+
+    assert read.visits == []
+    assert read.left_out == {"hung up in the phone menu": 1, "phantom call": 2}
+
+
+def test_an_answered_call_without_times_is_left_out_and_counted(tmp_path: Path) -> None:
+    path = month(tmp_path, call("AGENT", queue=("10:00:00", "10:02:17"), server="IDIT"))
+
+    read = read_month(path)
+
+    assert read.visits == []
+    assert read.left_out == {"answered, but no times recorded": 1}
+
+
+def test_an_answered_call_without_a_name_has_an_unknown_server(tmp_path: Path) -> None:
+    path = month(tmp_path, call("AGENT", service=("10:00:02", "10:05:00")))
+
+    assert read_month(path).visits[0].server is None
+
+
+def test_a_call_that_runs_past_midnight_ends_the_next_day(tmp_path: Path) -> None:
+    path = month(
+        tmp_path,
+        call("AGENT", queue=("23:58:00", "23:59:40"), service=("23:59:39", "0:03:40"), server="BENSION"),
+        call("AGENT", queue=("23:59:00", "0:01:00"), service=("0:01:00", "0:02:00"), server="BENSION"),
+        call("HANG", queue=("23:59:00", "0:00:30")),
+        call("AGENT", service=("23:50:00", "0:00:00"), server="BENSION"),
+    )
+
+    assert [(v.arrived, v.started, v.ended) for v in read_month(path).visits] == [
+        (at(2, 23, 58), at(2, 23, 59, 39), at(3, 0, 3, 40)),
+        (at(2, 23, 59), at(3, 0, 1), at(3, 0, 2)),
+        (at(2, 23, 59), None, at(3, 0, 0, 30)),
+        (at(2, 23, 50), at(2, 23, 50), at(3, 0, 0)),
+    ]
+
+
+def test_clocks_a_second_apart_never_give_a_negative_time(tmp_path: Path) -> None:
+    path = month(
+        tmp_path,
+        call("AGENT", queue=("10:00:01", "10:00:01"), service=("10:00:00", "9:59:59"), server="ROTH"),
+    )
+
+    (visit,) = read_month(path).visits
+
+    assert visit.arrived == visit.started == visit.ended == at(2, 10, 0, 1)
+
+
+def test_a_file_with_other_columns_is_refused(tmp_path: Path) -> None:
+    path = month(tmp_path, header=HEADER.replace("ser_start", "service_start"))
+
+    with pytest.raises(CallsError, match=re.escape("month.txt: missing column ser_start")):
+        read_month(path)
+
+
+@pytest.mark.skipif(
+    not JANUARY.exists(), reason="the bank's calls are not committed; see rewrite/input-tables.md"
+)
+def test_the_third_of_january_gives_the_rows_in_the_plan() -> None:
+    table = slices(read_month(JANUARY).visits, start=at(3, 10, 0), seconds=300, count=4)
+
+    assert [
+        (
+            r.arrived,
+            r.finished,
+            r.failed,
+            r.left,
+            r.inside,
+            r.time_inside,
+            r.time_waiting,
+            r.worked,
+            r.servers,
+        )
+        for r in table
+    ] == [
+        (17, 12, 0, 2, 12, 1804, 141, 2649, 11),
+        (13, 14, 0, 0, 11, 3109, 244, 2815, 11),
+        (21, 15, 0, 2, 15, 3129, 504, 2698, 11),
+        (12, 17, 0, 0, 10, 3402, 746, 3138, 11),
+    ]
