@@ -1,0 +1,91 @@
+# FlowTime's input tables
+
+**Status:** Proposed. The rows below are real; nothing reads these tables yet.
+
+FlowTime starts at files that someone has already saved. How they were fetched is outside FlowTime. One small translator per source turns the files into the tables below, and everything after that reads only these tables. They contain no product, metric or label names, so a call centre and a cluster of services look the same.
+
+## Slices: what happened at one place in one slice of time
+
+| Column | Meaning |
+| --- | --- |
+| `place` | Where work is done: a service, a group of agents, a clinic's front desk |
+| `start`, `seconds` | When the slice starts, in UTC where the source allows it, and its length; every slice of a recording is equally long |
+| `kind` | The type of work, if the source tells types apart |
+| `arrived` | Pieces of work that came in |
+| `finished`, `failed` | Pieces completed, and how many of those went wrong |
+| `left` | Pieces that gave up or were turned away |
+| `inside` | Pieces at the place when the slice ends |
+| `time_inside` | Seconds the finished pieces had spent at the place, added up |
+| `time_waiting` | The part of `time_inside` before work on them began |
+| `time_calls` | The part of `time_inside` spent on calls to other places |
+| `worked` | Seconds of work done in the slice, added up over the servers: agents talking, or CPU time |
+| `servers` | Seconds of work available per second: agents on duty, or the CPU cores a service may use |
+
+**An empty cell means unknown and 0 means none.** Nothing is ever filled in. Only `place`, `start`, `seconds` and one of `arrived` or `finished` are required. The more columns a source can fill, the more FlowTime can say, and it reports which of these questions it cannot answer:
+
+| Question | Needs |
+| --- | --- |
+| How much work flows where, and when? | `arrived` or `finished` |
+| Where does the time go? | `time_inside`, better with `time_waiting` and `time_calls` |
+| Where does work pile up? | `inside`, or both `arrived` and `finished` |
+| Why does it wait, and what would change that? | `arrived`, `worked` and `servers` |
+
+## Links: who passes work to whom
+
+`from`, `to`, `start`, `seconds`, `passed` (pieces), `time` (seconds, as the sender sees it), `waits` (yes if the sender waits for the answer, no if it hands the work over) and `order` (the order of a piece's calls, if known).
+
+## Visits: one row per piece of work, if the source has them
+
+`item`, `place`, `arrived`, `started`, `ended`, `outcome` (finished, failed or left), and where known `kind`, `server` and `parent`. Slices are built from visits by code every translator shares. Visits are kept because slices don't show how much the time per piece varies, which waiting depends on.
+
+## The same tables from three sources
+
+Produced by `evidence/measurements/input-tables/examples.py`.
+
+**A bank's call centre**, 3 January 1999, five-minute slices, one row per slice for the agents:
+
+| start | arrived | finished | failed | left | inside | time_inside | time_waiting | time_calls | worked | servers |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10:00 | 17 | 12 | 0 | 2 | 12 | 1804 | 141 | | 2649 | 11 |
+| 10:05 | 13 | 14 | 0 | 0 | 11 | 3109 | 244 | | 2815 | 11 |
+| 10:10 | 21 | 15 | 0 | 2 | 15 | 3129 | 504 | | 2698 | 11 |
+| 10:15 | 12 | 17 | 0 | 0 | 10 | 3402 | 746 | | 3138 | 11 |
+
+`servers` counts the agents who were on a call during the slice, so an agent with nothing to do is missed.
+
+**An online shop with a fault caused on purpose** (RCAEval), its checkout service, one-minute slices from the fault:
+
+| start | arrived | finished | failed | left | inside | time_inside | time_waiting | time_calls | worked | servers |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| −1 min | 30 | 30 | 0 | 0 | 0 | 10.1 | | 1.0 | 0.3 | |
+| +0 min | 38 | 38 | 0 | 0 | 0 | 13.2 | | 2.6 | 5.9 | |
+| +1 min | 35 | 34 | 0 | 0 | 1 | 12.0 | | 3.4 | 11.2 | |
+
+The fault shows in `worked`: CPU use rises about forty-fold. The CPU metric's unit is not documented with the data; it is read here as a percentage of one core.
+
+**openshift-lab**, recorded while idle, from its metrics alone:
+
+| place | arrived | finished | failed | left | inside | time_inside | time_waiting | time_calls | worked | servers |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| receiver | | 0 | | | | 0 | | | 0.1 | 0.2 |
+| storage | | 0 | | | | 0 | | | 0.2 | 0.2 |
+
+`arrived` is empty because the counter counts requests when they finish. The same metrics already give the links: receiver to encryption and storage, encryption to Vault, storage to its two stores.
+
+## What a translator does
+
+A translator is a short module of code, since its rules don't fit a settings file. For the shop, one rule is that health checks are not work. Reading a Prometheus or Elasticsearch file, turning a counter into amounts per slice, and building slices from visits are shared by all translators.
+
+When a source counts the same thing in two ways, the translator compares them and reports the difference. In the shop's data, a service's own request counter shows twice as many requests as the traces. The traces agree with the count taken outside the shop, 766 page requests a minute against 754, so the counter counts every request twice.
+
+## Is a dataset suitable?
+
+1. **It can be used at all** if it has times, stable names for places, and a count of work.
+2. **It shows the structure** if work can be followed from place to place.
+3. **It is worth the effort** if it also shows queues, changing capacity, different kinds of work, rework, or an incident with a known cause.
+
+## Sources
+
+- **Call centre:** January 1999 from the [University of Bern's copy](https://www.math-stat.unibe.ch/studium/skripten_und_lehrmaterial/datensaetze_imsv/callcenter/index_ger.html). Free to use; its owners ask to be told about and credited in publications.
+- **Shop:** case `re2ob_checkoutservice_cpu_1` of [RCAEval](https://huggingface.co/datasets/phamquiluan/RCAEval), MIT licence.
+- **openshift-lab:** `runs/loadtest-20261223T143312Z` in the shared data folder.

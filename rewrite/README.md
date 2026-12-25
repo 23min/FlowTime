@@ -10,7 +10,8 @@ Nothing here is implemented, and nothing here is authority for this repository's
 | --- | --- |
 | `spec.md` | The seeded rewrite: decisions, the model language, verification, order of work and the measurements behind them. Figures in `spec/`. |
 | `telemetry-analysis/spec.md` | Analysing a system from its telemetry: post-incident replay first, models derived rather than built, residuals as the main output. Figures in `telemetry-analysis/spec/`. |
-| `lab-data-request.md` | What an openshift-lab run delivers to FlowTime: the raw data, its manifest and the checks, for the lab's exporter to be written against. Its manifest example is `run-manifest.example.json`. |
+| `input-tables.md` | FlowTime's own input tables, with real rows from a call centre, an online shop and openshift-lab. |
+| `lab-data-request.md` | What openshift-lab gives FlowTime: a copy of what it already records. |
 
 ## Premise check (Stage A)
 
