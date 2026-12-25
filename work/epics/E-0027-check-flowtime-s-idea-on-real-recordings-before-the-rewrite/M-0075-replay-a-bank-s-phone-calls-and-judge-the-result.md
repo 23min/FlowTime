@@ -7,7 +7,7 @@ tdd: required
 acs:
     - id: AC-1
       title: A month of calls becomes visits and slices
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-2
       title: The program computes waits when people give up
