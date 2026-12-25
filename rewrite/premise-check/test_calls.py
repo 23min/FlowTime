@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from calls import CallsError, read_month
+from calls import SILENCE, CallsError, on_duty, read_month, replay_calls
 from tables import Visit, slices
 
 JANUARY = Path(__file__).parent / "data" / "calls-1999-01.zip"
@@ -179,3 +179,55 @@ def test_the_third_of_january_gives_the_rows_in_the_plan() -> None:
         (21, 15, 0, 2, 15, 3129, 504, 2698, 11),
         (12, 17, 0, 0, 10, 3402, 746, 3138, 11),
     ]
+
+
+def answered(start: float, end: float, server: str | None = "ANAT") -> Visit:
+    return Visit("agents", start, start, end, "finished", server)
+
+
+def test_an_agent_is_on_duty_from_the_first_call_to_the_last() -> None:
+    calls = [answered(0, 100), answered(100 + SILENCE, 1500), answered(290, 400, "ROTH")]
+
+    assert on_duty(calls, seconds=300, count=6) == [1, 1, 1, 1, 1, 0]
+
+
+def test_a_long_silence_is_a_break() -> None:
+    calls = [answered(0, 600), answered(601 + SILENCE, 2400)]
+
+    assert on_duty(calls, seconds=600, count=5) == [1, 0, 0, 1, 0]
+
+
+def test_calls_that_overlap_do_not_shorten_a_shift() -> None:
+    assert on_duty([answered(0, 1200), answered(300, 400)], seconds=600, count=3) == [1, 1, 0]
+
+
+def test_agents_present_for_part_of_a_slice_are_added_up_and_rounded() -> None:
+    calls = [answered(0, 200, "A"), answered(200, 600, "B"), answered(0, 140, "C")]
+
+    assert on_duty(calls, seconds=600, count=1) == [1]
+    assert on_duty([*calls, answered(0, 400, "D")], seconds=600, count=1) == [2]
+
+
+def test_callers_who_gave_up_and_unnamed_agents_say_nothing_about_who_is_on_duty() -> None:
+    assert on_duty([Visit("agents", 0, None, 600, "left"), answered(0, 600, None)], seconds=600, count=1) == [
+        0
+    ]
+
+
+def test_the_replay_does_not_see_the_waits_talks_and_hang_ups_of_the_judged_month() -> None:
+    january = [answered(9 * 3600 + 60 * i, 9 * 3600 + 60 * i + 100) for i in range(200)]
+    shift = [answered(9 * 3600, 9 * 3600 + 5), answered(11 * 3600, 11 * 3600 + 5)]
+    arrivals = [9 * 3600 + 400 * i for i in range(1, 17)]
+    calm = [Visit("agents", t, t + 1, t + 60, "finished", "ANAT") for t in arrivals]
+    awful = [
+        Visit("agents", t, None, t + 900, "left")
+        if i % 4 == 3
+        else Visit("agents", t, t + 300, t + 390, "finished", "ANAT")
+        for i, t in enumerate(arrivals)
+    ]
+
+    computed = replay_calls(january, [*shift, *calm], days=1)
+
+    assert computed == replay_calls(january, [*shift, *awful], days=1)
+    assert sum(row.waiting for row in computed) > 0
+    assert len(computed) == 24 * 12
