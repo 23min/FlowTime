@@ -39,13 +39,23 @@ Find out whether FlowTime explains real waiting: replay a month of a bank's phon
 
 ### AC-1 — A month of calls becomes visits and slices
 
+The translator turns a month's file into the visits and slices of `rewrite/input-tables.md`. **Pass criterion**: for 3 January 1999 it gives the four rows shown there. **Edge cases**: a call answered at once has no wait; a caller who hangs up in the phone menu never reached the agents; a call that runs past the end of a slice counts as still inside. **Code references**: `rewrite/premise-check/calls.py`; `rewrite/premise-check/test_calls.py`.
+
 ### AC-2 — The program computes waits when people give up
+
+Given arrivals, servers, the time work takes and how long people put up with waiting, the program gives the mean wait and the share who give up. **Pass criterion**: with endless patience it agrees with the formula `service.py` already has, and with no patience the share who give up equals the known formula for a system without a waiting room. **Edge cases**: more work than the servers can do; no servers on duty; a wait that carries over from one half hour to the next. **Code references**: `rewrite/premise-check/service.py`; `rewrite/premise-check/test_service.py`.
 
 ### AC-3 — The replay sees only arrivals and agents of the judged month
 
+Per half hour, the replay takes the calls that arrived and the agents on duty from the judged month, and everything else from January. **Pass criterion**: changing the waits, talk times and hang-ups in the judged month's visits, with the same arrivals and agents, leaves the computed values unchanged. **Edge cases**: a half hour with no calls; a half hour that January has no calls for. **Code references**: `rewrite/premise-check/calls.py`; `rewrite/premise-check/test_calls.py`.
+
 ### AC-4 — The judge applies the pass mark
 
+The judge compares the computed values and the simple guess with the real ones, as step A3 defines them. **Pass criterion**: an error of exactly half the guess's passes and one just above it fails, separately for the mean wait and for the share who give up. **Edge cases**: half hours are weighted by their calls; a half hour with an unknown value is left out and counted as such. **Code references**: `rewrite/premise-check/judge.py`; `rewrite/premise-check/test_judge.py`.
+
 ### AC-5 — February is replayed once and the result recorded
+
+After the four criteria above are met and the program is committed, February's file is opened and replayed once. **Pass criterion**: this milestone's Validation records the date, the FlowTime commit, both errors beside the guess's, the verdict, and the half hours with the largest differences; `rewrite/spec.md` records the verdict. The criterion claims an observation and is met by the record. **Edge cases**: a miss is recorded the same way. **Code references**: `rewrite/premise-check/calls.py`; `rewrite/spec.md`.
 
 ## Constraints
 
