@@ -12,6 +12,7 @@ acs:
     - id: AC-2
       title: The program computes waits when people give up
       status: open
+      tdd_phase: red
     - id: AC-3
       title: The replay sees only arrivals and agents of the judged month
       status: open
