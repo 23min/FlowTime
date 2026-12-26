@@ -17,7 +17,7 @@ acs:
       tdd_phase: done
     - id: AC-3
       title: The place where callers lose time stands out while the fault lasts
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-4
       title: Unknown values look unknown, not like zero
