@@ -108,4 +108,5 @@ When a source counts the same thing in two ways, the translator compares them an
 
 - **Call centre:** January 1999 from the [University of Bern's copy](https://www.math-stat.unibe.ch/studium/skripten_und_lehrmaterial/datensaetze_imsv/callcenter/index_ger.html). Free to use; its owners ask to be told about and credited in publications.
 - **Shop:** case `re2ob_checkoutservice_cpu_1` of [RCAEval](https://huggingface.co/datasets/phamquiluan/RCAEval), MIT licence.
+- **The shop's incident on the page:** case `re2ob_productcatalogservice_delay_1` of the same collection. `premise-check/shop.py` needs its `traces.parquet` and `inject_time.txt`, and the tests look for them in `premise-check/data/re2ob_productcatalogservice_delay_1/`.
 - **openshift-lab:** `runs/loadtest-20261223T143312Z` in the shared data folder.
