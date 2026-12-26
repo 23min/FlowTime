@@ -7,7 +7,7 @@ tdd: required
 acs:
     - id: AC-1
       title: Each place's slices hold the work its own records show
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-2
       title: The links say who called whom, how often, and how long the caller waited
