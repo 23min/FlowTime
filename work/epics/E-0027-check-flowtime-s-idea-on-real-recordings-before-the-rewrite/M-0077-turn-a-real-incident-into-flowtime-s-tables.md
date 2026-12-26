@@ -79,11 +79,17 @@ For each place and slice, the time its callers wait per call is set against the 
 
 ## Release note
 
+No user-visible change: this is a program for planning the rewrite, and FlowTime itself is untouched.
+
 ## Decisions made during implementation
 
 - (none)
 
 ## Validation
+
+- 2026-12-26, in this devcontainer: `uv run shop.py data/re2ob_productcatalogservice_delay_1 OUT_FOLDER`. Expected: the time lost per call grows for the product catalogue's callers after the fault, and for no other place. Observed, as the middle ten-second slice before and after: catalogue 2.6 and 203.1 ms, currency 15.5 and 9.7, recommendation 4.1 and 4.1, checkout 3.3 and 3.4, payment 5.4 and 5.1, email 3.7 and 3.9; cart, ads and shipping unknown. One call falls outside the whole slices, made 0.1 ms after they end. Callers made two more calls to currency than arrived there.
+- `uv run pytest`: 119 passed, with the recordings present. `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check`: clean.
+- 30 bugs planted one at a time in a copy of `shop.py` and `tables.py`: the tests caught 29. The other splits the recording a minute later and leaves the printed middle values the same.
 
 ## Deferrals
 
