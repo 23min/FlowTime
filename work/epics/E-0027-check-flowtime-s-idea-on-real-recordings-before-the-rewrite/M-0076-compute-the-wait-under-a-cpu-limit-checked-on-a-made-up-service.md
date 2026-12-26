@@ -6,6 +6,16 @@ parent: E-0027
 depends_on:
     - M-0075
 tdd: required
+acs:
+    - id: AC-1
+      title: The made-up service hands out CPU time the way Linux does
+      status: open
+    - id: AC-2
+      title: The computed wait matches at steady load
+      status: open
+    - id: AC-3
+      title: The computed wait follows a load that passes the limit and falls again
+      status: open
 ---
 ## Goal
 
@@ -22,6 +32,18 @@ Compute the wait under a CPU limit correctly. A small made-up service, whose arr
 - Each of openshift-lab's services has a limit of 0.2 cores, an allowance of 20 ms per period. Its receiver needs about 1.25 to 2.4 ms of CPU per request.
 
 ## Acceptance criteria
+
+### AC-1 — The made-up service hands out CPU time the way Linux does
+
+A simulation takes the arrivals, the CPU work of each request, the limit and the number of cores, and gives each request's visit. **Pass criterion**: a request of 50 ms arriving alone at the start of a period, with an allowance of 20 ms per 100 ms, is done after 210 ms; requests running at the same time on several cores use up the allowance together; without a limit, the mean wait agrees with the formula for several servers that `service.py` already has. **Edge cases**: a request that arrives while the service is stopped waits for the next period; an allowance that isn't used is not saved up. **Code references**: `rewrite/premise-check/made_up.py`; `rewrite/premise-check/test_made_up.py`.
+
+### AC-2 — The computed wait matches at steady load
+
+From the load, the limit, the cores and the work per request alone, `service.py` computes the mean wait. **Pass criterion**: it is within the bounds of `rewrite/spec.md`, step A2, at every combination of a limit of 0.2, 0.5 and 1 core, a mean work of 1.25, 2.4 and 10 ms, work that is constant or varies at random, and loads of 10, 30, 50, 70, 80 and 90%. **Edge cases**: a limit so high that the service never stops gives the formula for several servers. **Code references**: `rewrite/premise-check/service.py`; `rewrite/premise-check/test_service.py`.
+
+### AC-3 — The computed wait follows a load that passes the limit and falls again
+
+The queue left at the end of one slice carries over to the next. **Pass criterion**: for a load that climbs from 20% to 130% of the limit and falls back, in slices of 30 seconds, the computed mean wait of each slice is within the same bounds; slices between 90% and 110% are listed and not judged. **Edge cases**: the slices in which the queue drains after the load has fallen. **Code references**: `rewrite/premise-check/service.py`; `rewrite/premise-check/test_service.py`.
 
 ## Constraints
 
