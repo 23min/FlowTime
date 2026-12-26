@@ -51,15 +51,15 @@ Given arrivals, servers, the time work takes and how long people put up with wai
 
 ### AC-3 — The replay sees only arrivals and agents of the judged month
 
-Per half hour, the replay takes the calls that arrived and the agents on duty from the judged month, and everything else from January. **Pass criterion**: changing the waits, talk times and hang-ups in the judged month's visits, with the same arrivals and agents, leaves the computed values unchanged. **Edge cases**: a half hour with no calls; a half hour that January has no calls for. **Code references**: `rewrite/premise-check/calls.py`; `rewrite/premise-check/test_calls.py`.
+For every five minutes, the replay takes the calls that arrived and the agents on duty from the judged part, and everything else from the other part. **Pass criterion**: changing the waits, talk times and hang-ups in the judged month's visits, with the same arrivals and agents, leaves the computed values unchanged. **Edge cases**: a slice with no calls; an hour of the day that the other part has too few calls for. **Code references**: `rewrite/premise-check/calls.py`; `rewrite/premise-check/test_calls.py`.
 
 ### AC-4 — The judge applies the pass mark
 
-The judge sets FlowTime's error beside those of the simple guess and of a perfect model, as `rewrite/spec.md`, step A3, defines them. **Pass criterion**: an error exactly midway between the two passes and one just above it fails, separately for the mean wait and for the share who give up; a month played out at random by FlowTime's own rules gets exactly the judged month's arrivals, and has on average the waits and give-ups FlowTime computes once the number of arrivals varies as FlowTime assumes. **Edge cases**: half hours are weighted by their calls; a half hour with an unknown value is left out and counted as such; a guess no worse than a perfect model is recorded as untested. **Code references**: `rewrite/premise-check/judge.py`; `rewrite/premise-check/test_judge.py`.
+The judge sets FlowTime's error beside those of the simple guess and of a perfect model, as `rewrite/spec.md`, step A3, defines them; for the calls, the simple guess is the other part's average for that half hour of the day. **Pass criterion**: an error exactly midway between the two passes and one just above it fails, separately for the mean wait and for the share who give up; a perfect model answers with the average of months played out at random by FlowTime's own rules; such a month gets exactly the judged month's arrivals, and has on average the waits and give-ups FlowTime computes once the number of arrivals varies as FlowTime assumes. **Edge cases**: half hours are weighted by their calls; a half hour with an unknown value is left out and counted as such; a guess no worse than a perfect model is recorded as untested. **Code references**: `rewrite/premise-check/judge.py`; `rewrite/premise-check/test_judge.py`.
 
 ### AC-5 — February is replayed once and the result recorded
 
-After the four criteria above are met and the program is committed, February's file is opened and replayed once. **Pass criterion**: this milestone's Validation records the date, the FlowTime commit, FlowTime's errors beside the guess's and a perfect model's, the verdict, and the half hours with the largest differences; `rewrite/spec.md` records the verdict. The criterion claims an observation and is met by the record. **Edge cases**: a miss is recorded the same way. **Code references**: `rewrite/premise-check/calls.py`; `rewrite/spec.md`.
+**Cancelled.** The number of agents on duty isn't recorded, so February couldn't settle whether FlowTime's model is right. The month stays unopened.
 
 ## Constraints
 
@@ -90,12 +90,14 @@ No user-visible change: the premise check is a program for planning the rewrite,
 ## Decisions made during implementation
 
 - The call centre doesn't decide whether the rewrite starts, and February stays closed: the number of agents on duty isn't recorded, so a miss can't be traced to the model or to the estimate (`rewrite/spec.md`, step A3).
+- A perfect model answers with the average of the random months, and not with what FlowTime computes, which carries an error of FlowTime's own. The choice makes the mark stricter and decides the wait in days 17 to 31 (`rewrite/spec.md`, Measurements).
 
 ## Validation
 
-- 2026-12-26, in this devcontainer: `uv run calls.py data/calls-1999-01.zip` judged each half of January with habits from the other half. Expected: FlowTime's average miss per half hour at or below the halfway mark in all four comparisons. Observed: the wait fails in days 1 to 16 (20.65 seconds against 19.71) and passes in days 17 to 31 (18.95 against 19.11); give-ups pass in both. Not a pass. `rewrite/spec.md`, Measurements, has the full table.
-- `uv run ../evidence/measurements/call-centre/by_load.py data/calls-1999-01.zip`: computed waits grow with load as the real ones do up to the agents' capacity, and too fast beyond it.
-- `uv run pytest`: 93 passed. `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check`: clean.
+- 2026-12-26, in this devcontainer: `uv run calls.py data/calls-1999-01.zip` judged each half of January with habits from the other half. Expected: FlowTime's average error at or below the halfway mark in all four comparisons. Observed: the wait fails in both halves (20.55 seconds against 18.41 in days 1 to 16, 18.94 against 17.63 in days 17 to 31); give-ups pass in both, with settings chosen on the same month. Not a pass. `rewrite/spec.md`, Measurements, has the full table.
+- `uv run ../evidence/measurements/call-centre/by_load.py data/calls-1999-01.zip`: computed waits are too short below the agents' capacity and too long beyond it, in both halves.
+- `uv run ../evidence/measurements/call-centre/settings.py data/calls-1999-01.zip`: the wait fails in both halves for all 25 combinations of the two chosen settings; give-ups pass in both halves for 12.
+- `uv run pytest`: 98 passed. `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check`: clean.
 
 ## Deferrals
 
@@ -103,4 +105,8 @@ No user-visible change: the premise check is a program for planning the rewrite,
 
 ## Reviewer notes
 
-- (none)
+- `run_queue` agrees with an independent solution of the same equations on nine cases, with and without servers and patience.
+- Agents on duty are estimated from when the judged calls were answered and ended, so a little about the waits reaches FlowTime. The result is a miss all the same.
+- Declined: cutting `calls.py` further, including the command's second month, and the six tests that repeat what others catch. The code is finished, and February, if it is ever judged, needs that command.
+- Declined: cutting a patience of zero from `run_queue`. It is the case with a known formula to check against.
+- Nothing here obliges later changes. The bounds and constraints that the next milestones follow are written in `M-0076` and in `rewrite/spec.md`, steps A2 and A3.
