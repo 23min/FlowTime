@@ -16,7 +16,7 @@ acs:
     - id: AC-3
       title: The tables alone show where the incident loses its time
       status: open
-      tdd_phase: green
+      tdd_phase: done
 ---
 ## Goal
 
