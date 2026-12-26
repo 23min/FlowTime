@@ -1,7 +1,7 @@
 ---
 id: M-0075
 title: Replay a bank's phone calls and judge the result
-status: in_progress
+status: done
 parent: E-0027
 tdd: required
 acs:
