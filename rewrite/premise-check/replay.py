@@ -22,6 +22,9 @@ class Habits:
     service_time: tuple[float, ...]
     patience: float
 
+    def work_at(self, moment: float) -> float:
+        return self.service_time[int(moment // HOUR) % 24]
+
 
 def learn(visits: Iterable[Visit], pause: float) -> Habits:
     """The habits of a recording. After each piece a server needs `pause` seconds before the next."""
@@ -44,7 +47,7 @@ def replay(arrived: Sequence[int], servers: Sequence[int], seconds: float, habit
     result: list[Stretch] = []
     state = [1.0]
     for i, (pieces, on_duty) in enumerate(zip(arrived, servers, strict=True)):
-        usual = habits.service_time[int(i * seconds // HOUR) % 24]
+        usual = habits.work_at(i * seconds)
         result.append(run_queue(state, pieces / seconds, on_duty, usual, habits.patience, seconds))
         state = result[-1].state
     return result

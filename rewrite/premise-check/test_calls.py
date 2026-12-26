@@ -6,13 +6,16 @@ source named in rewrite/input-tables.md.
 Run from this folder: uv run pytest
 """
 
+import random
 import re
 import zipfile
 from pathlib import Path
 
 import pytest
 
-from calls import SILENCE, CallsError, on_duty, read_month, replay_calls
+from calls import MONTHS, SILENCE, CallsError, compare, given, main, on_duty, part, read_month
+from judge import play
+from replay import replay
 from tables import Visit, slices
 
 JANUARY = Path(__file__).parent / "data" / "calls-1999-01.zip"
@@ -226,8 +229,103 @@ def test_the_replay_does_not_see_the_waits_talks_and_hang_ups_of_the_judged_mont
         for i, t in enumerate(arrivals)
     ]
 
-    computed = replay_calls(january, [*shift, *calm], days=1)
+    computed = replay(*given(january, [*shift, *calm]))
 
-    assert computed == replay_calls(january, [*shift, *awful], days=1)
+    assert computed == replay(*given(january, [*shift, *awful]))
     assert sum(row.waiting for row in computed) > 0
     assert len(computed) == 24 * 12
+
+
+def test_a_part_of_a_month_starts_at_its_own_first_midnight() -> None:
+    before, first, last, after = (answered(t, t + 60) for t in (DAY - 1, DAY, 3 * DAY - 1, 3 * DAY))
+    gave_up = Visit("agents", 2 * DAY, None, 2 * DAY + 30, "left")
+
+    assert part([before, first, gave_up, last, after], first=2, last=3) == [
+        answered(0, 60),
+        Visit("agents", DAY, None, DAY + 30, "left"),
+        answered(2 * DAY - 1, 2 * DAY + 59),
+    ]
+
+
+def waited(arrived: float, wait: float) -> Visit:
+    return Visit("agents", arrived, arrived + wait, arrived + wait + 100, "finished", "ANAT")
+
+
+def test_real_values_guess_and_computed_values_are_set_side_by_side_per_half_hour() -> None:
+    """The tuning days have calls from nine to half past nine only, so there is no guess for the afternoon."""
+    nine, three = at(1, 9, 0), at(1, 15, 0)
+    tuning = [waited(nine + 60 * i, 40) for i in range(3)]
+    tuning += [Visit("agents", nine + DAY, None, nine + DAY + 200, "left")]
+    judged = [waited(nine, 0), waited(nine + 1790, 30), waited(three, 0), waited(three + 60, 50)]
+    judged += [Visit("agents", nine + 300, None, nine + 360, "left")]
+
+    wait, give_up = compare(tuning, judged)
+
+    assert (wait.arrived[18], wait.arrived[30], sum(wait.arrived)) == (3, 2, 5)
+    assert (wait.real[18], wait.real[19], wait.real[30]) == (60 + 10, 20, 50)
+    assert (give_up.real[18], give_up.real[19], give_up.real[30]) == (1, 0, 0)
+    assert (wait.guess[18], wait.guess[30]) == (3 * (3 * 40 + 200) / 4, None)
+    assert (give_up.guess[18], give_up.guess[30]) == (3 * 1 / 4, None)
+    computed = replay(*given(tuning, judged))[18 * 6 : 19 * 6]
+    assert wait.computed[18] == pytest.approx(sum(row.waiting for row in computed))
+    assert give_up.computed[18] == pytest.approx(sum(row.left for row in computed))
+    for one in (wait, give_up):
+        guess, real = one.guess[18], one.real[18]
+        assert guess is not None and real is not None
+        assert one.judgement.guess == pytest.approx(abs(guess - real) / 3)
+        assert one.judgement.flowtime == pytest.approx(abs(one.computed[18] - real) / 3)
+        assert one.judgement.left_out == 1
+
+
+def test_a_perfect_models_error_comes_from_many_different_random_months() -> None:
+    tuning = [waited(at(1, 9, 0) + 60 * i, 40) for i in range(3)]
+    tuning += [Visit("agents", at(1, 9, 0), None, at(1, 9, 3), "left")]
+    judged = [waited(at(1, 9, 0) + 100 * i, 30) for i in range(10)]
+
+    wait, give_up = compare(tuning, judged)
+
+    months = [play(*given(tuning, judged), random.Random(seed))[18 * 6 : 19 * 6] for seed in range(MONTHS)]
+    waits = [abs(wait.computed[18] - sum(row.waiting for row in month)) / 10 for month in months]
+    leavers = [abs(give_up.computed[18] - sum(row.left for row in month)) / 10 for month in months]
+    assert len(set(waits)) > MONTHS / 2
+    assert wait.judgement.perfect == pytest.approx(sum(waits) / MONTHS)
+    assert give_up.judgement.perfect == pytest.approx(sum(leavers) / MONTHS)
+
+
+def month_of_calls(folder: Path, days: int) -> Path:
+    folder.mkdir()
+    rows = [
+        call(
+            "AGENT",
+            date=f"9901{day:02}",
+            queue=("10:00:00", f"10:00:{day + minute:02}"),
+            service=(f"10:00:{day + minute:02}", f"10:{minute:02}:59"),
+            server="VICKY",
+        )
+        for day in range(1, days + 1)
+        for minute in range(1, 6)
+    ]
+    return month(folder, *rows)
+
+
+def test_two_months_are_judged_with_one_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    january, february = month_of_calls(tmp_path / "jan", 3), month_of_calls(tmp_path / "feb", 2)
+
+    main([str(january), str(february)])
+
+    out = capsys.readouterr().out
+    assert out.count("Habits from") == 1
+    assert f"Habits from {january}, judged on {february}: 10 calls" in out
+    waits = re.search(r"seconds of waiting per call: real 4\.5, simple guess 5\.0, FlowTime \d", out)
+    assert waits, out
+    assert re.search(r"day  2 10:00 +5 calls +real +5\.0 +guess +5\.0 +FlowTime +\d", out), out
+
+
+def test_one_month_is_judged_half_by_half(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    january = month_of_calls(tmp_path / "jan", 18)
+
+    main([str(january)])
+
+    out = capsys.readouterr().out
+    assert "Habits from days 1-16, judged on days 17-31: 10 calls" in out
+    assert "Habits from days 17-31, judged on days 1-16: 80 calls" in out
