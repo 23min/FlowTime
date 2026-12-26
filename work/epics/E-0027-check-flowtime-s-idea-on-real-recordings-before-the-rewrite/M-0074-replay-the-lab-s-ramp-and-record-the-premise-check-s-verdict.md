@@ -5,6 +5,7 @@ status: draft
 parent: E-0027
 depends_on:
     - M-0073
+    - M-0076
 tdd: required
 acs:
     - id: AC-1

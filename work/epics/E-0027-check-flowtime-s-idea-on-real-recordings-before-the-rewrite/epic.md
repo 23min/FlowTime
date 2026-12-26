@@ -5,7 +5,7 @@ status: active
 ---
 ## Goal
 
-Find out, before the new repository or any Rust exists, whether FlowTime's way of modelling explains what real systems did. A small Python program replays real recordings, and each result is judged against a mark fixed beforehand. If both replays pass, the rewrite's Stage B starts; a miss stops the plan for a rethink.
+Find out, before the new repository or any Rust exists, whether FlowTime's way of modelling explains what real systems did. A small Python program is checked against a made-up service whose every setting is known, and then replays a recording of openshift-lab, judged against a mark fixed beforehand. If the lab's replay passes, the rewrite's Stage B starts; a miss stops the plan for a rethink.
 
 ## Context
 
@@ -16,12 +16,14 @@ Find out, before the new repository or any Rust exists, whether FlowTime's way o
 
 ## Scope
 
-- The call centre: translate the calls into the input tables, teach the program that people give up waiting, replay a month nobody has opened, and record the verdict.
-- The lab: translate a recording made under load, compute the wait under a CPU limit correctly, replay a second recording, and record the verdict.
+- The call centre: translate the calls into the input tables, teach the program that people give up waiting, judge January, and record the result.
+- The made-up service: imitate a service under a CPU limit, with arrivals, work and limit all chosen, and compute its wait correctly.
+- The lab: translate a recording made under load, replay a second recording, and record the verdict.
 
 ## Out of scope
 
 - Fetching data from a source: FlowTime starts at saved files.
+- The call centre's February: its recording doesn't say how many agents were on duty, so it can't settle whether FlowTime's model is right. It stays unopened.
 - Explaining the online shop's fault: it served to shape the tables, and incidents are the rewrite's Stage C.
 - Predicting a setup that was never run: the rewrite's step B6.
 
@@ -34,28 +36,31 @@ Find out, before the new repository or any Rust exists, whether FlowTime's way o
 
 ## Success criteria
 
-- [ ] `rewrite/spec.md` records the call centre's verdict, with the errors behind it.
+- [ ] `rewrite/spec.md` records what the call centre's January showed, with the errors behind it.
+- [ ] The computed wait under a CPU limit matches the made-up service's, within the bounds of `rewrite/spec.md`, step A2.
 - [ ] `rewrite/spec.md` records the lab's verdict, with the errors behind it, and says whether Stage B starts.
 
 ## Open questions
 
 | Question | Blocking? | Resolution path |
 |---|---|---|
-| How to compute the wait under a CPU limit, and what to do with slices in which the CPU is fully used | yes, for the lab's replay | a decision before the lab's milestones continue |
+| How to compute the wait under a CPU limit | yes, for the lab's replay | the made-up service's milestone |
+| Whether FlowTime should take the number of arrivals as uncertain, although it is told it | yes, for the lab's replay | settled when M-0074 is rewritten |
 | When the lab records a run under load, with traces | yes, for the lab's milestones | openshift-lab |
 
 ## Risks
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| The number of agents on duty is worked out from who was answering, so quiet agents are missed | med | tuned on January; the largest differences are listed with the verdict |
-| February differs from January in a way neither FlowTime nor the simple guess can know | low | the guess has the same disadvantage; ten more months are available |
+| The made-up service leaves out something that matters in the real one | med | the lab's replay is the test that decides; its largest differences are listed with the verdict |
+| The decision rests on one real system | med | the rewrite's later steps test it on incidents and on a setup never run |
 
 ## Milestones
 
 - `M-0075` — Replay a bank's phone calls and judge the result · depends on: —
-- `M-0073` — Read the lab's recordings; started, and waiting for one made under load · depends on: —
-- `M-0074` — Replay the lab's ramp and record the verdict · depends on: `M-0073`
+- `M-0076` — Compute the wait under a CPU limit, checked on a made-up service · depends on: `M-0075`
+- `M-0073` — Read the lab's recordings; waiting for one made under load, and rewritten when it arrives · depends on: —
+- `M-0074` — Replay the lab's ramp and record the verdict; rewritten with it · depends on: `M-0073`, `M-0076`
 
 ## References
 

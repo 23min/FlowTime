@@ -13,6 +13,7 @@ from step to step. At or above capacity the standard formulas don't apply, and o
 counts. Times are in seconds, rates per second.
 """
 
+import math
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -110,3 +111,87 @@ def replay_step(
 
     time_at(entry)
     return Step(latency, ends)
+
+
+@dataclass(frozen=True)
+class Stretch:
+    """What is expected to happen in one stretch of time at a place where people wait in one queue."""
+
+    waiting: float  # seconds of waiting, everyone's added up
+    finished: float
+    left: float
+    state: list[float]  # state[k]: the chance that k pieces are inside when the stretch ends
+
+
+def run_queue(
+    state: list[float],
+    arrival_rate: float,
+    servers: int,
+    service_time: float,
+    patience: float,
+    seconds: float,
+) -> Stretch:
+    """One queue for `servers` servers over a stretch of time, starting from how many may be inside.
+
+    Arrivals are random (Poisson). The time work takes and the time people put up with waiting are random
+    around their means (exponential); `patience` is math.inf if nobody gives up and 0 if nobody waits at all.
+    The chances are carried forward exactly, by uniformization: the queue changes at most as often as a
+    Poisson clock of rate `clock` ticks, and each tick moves the chances by one small step.
+    """
+    left = 0.0
+    if patience == 0 and len(state) > servers + 1:
+        left = sum((k - servers) * p for k, p in enumerate(state[servers:], servers))
+        state = [*state[:servers], sum(state[servers:])]
+
+    def leaving_rate(inside: int) -> float:
+        waiting = max(inside - servers, 0)
+        return min(inside, servers) / service_time + (waiting / patience if patience > 0 else 0)
+
+    waiting = finished = 0.0
+    while seconds > 0:
+        expected = arrival_rate * seconds
+        most = max(len(state), servers + 1) + math.ceil(expected + 8 * math.sqrt(expected)) + 20
+        clock = arrival_rate + leaving_rate(most)
+        step = min(seconds, 400 / clock) if clock > 0 else seconds
+        seconds -= step
+
+        entering = [0.0, *[arrival_rate / clock if clock > 0 else 0.0] * most]
+        if patience == 0:
+            entering[servers + 1] = 0.0
+        ending = [leaving_rate(k) / clock if clock > 0 else 0.0 for k in range(1, most + 2)]
+        staying = [1 - e - (ending[k - 1] if k else 0) for k, e in enumerate(entering[1:])]
+
+        ticks = clock * step
+        chance, later = math.exp(-ticks), -math.expm1(-ticks)
+        now, end, spent = state, [0.0] * most, [0.0] * most
+        tick = 0
+        while True:
+            seconds_here = later / clock if clock > 0 else step
+            for k, p in enumerate(now):
+                end[k] += chance * p
+                spent[k] += seconds_here * p
+            if later < 1e-12:
+                break
+            tick += 1
+            chance *= ticks / tick
+            later -= chance
+            now = [
+                before * e + here * s + above * d
+                for before, here, above, e, s, d in zip(
+                    [0.0, *now], [*now, 0.0], [*now[1:], 0.0, 0.0], entering, staying, ending, strict=False
+                )
+            ]
+            while now[-1] < 1e-16:
+                now.pop()
+
+        waiting += sum((k - servers) * t for k, t in enumerate(spent) if k > servers)
+        finished += sum(min(k, servers) * t for k, t in enumerate(spent)) / service_time
+        if patience == 0:
+            left += arrival_rate * spent[servers]
+        while end[-1] < 1e-16:
+            end.pop()
+        total = sum(end)
+        state = [p / total for p in end]
+    if patience > 0:
+        left += waiting / patience
+    return Stretch(waiting, finished, left, state)

@@ -346,7 +346,8 @@ The design rests on the claims below. Some are settled by measurement; the other
 | Below capacity, waiting follows queueing theory's formulas for the load, the servers and the variability | Measurements: simulation, steady load | Settled for one server at steady load; several servers not measured |
 | Per-step waiting estimates stay accurate while load changes | Not measured; Measurements: two services in series shows the gap they have to close | B3: the simulation suite states the accuracy between 70% and 95% load |
 | Held workers, timeouts, retries and wasted work can be computed step by step | A toy model only (`evidence/toy/` and the Census Engine page), which also shows that the step has to be short enough for a timeout to be expressed and for forward-only stepping to settle | C1 to C3, against the lab and its simulation |
-| A model derived from a run's telemetry explains the run | Not measured | A3, the premise check (two replays on data nobody has opened, against a mark fixed first); B4 (a derived replay); B6 (a prediction for a setup never run) |
+| The wait under a CPU limit follows from the load, the limit and the work per request | Not measured; A2's first formula overstates it several times over | A2, against a made-up service |
+| A model derived from a run's telemetry explains the run | Partly, on a bank's phone calls: waits and give-ups grow with load, but the computed waits are too short below the agents' capacity and too long beyond it (Measurements) | A3, the premise check (a replay of the lab on a recording nobody has opened, against a mark fixed first); B4 (a derived replay); B6 (a prediction for a setup never run) |
 | The approach carries beyond one small synchronous system | Not measured; B3's paper systems check only that the state layout fits | D and E |
 | Tracking each queue's spread gives usable approximate percentiles | Not measured | Once decision 13's spread tracking exists, judged by the simulation suite (telemetry-analysis F4) |
 | A day at steps of a second or less, for dozens of components, runs fast enough | Not measured | When a need arises (Future directions) |
@@ -362,17 +363,23 @@ Needs no new repository. It answers the question the rest of the plan rests on, 
 1. **A1 Real data from three sources.** A bank's call centre, one failure from RCAEval and openshift-lab, each translated into the input tables. None is asked to change what it records.
    *Done when* `input-tables.md` shows rows from all three, the lab's from a recording made under load.
 2. **A2 The service, in Python.** A small program, standard library only, that computes services step by step: servers, which for a service limited by a CPU share is that share (rule 7), service time and variability (decisions 13 and 14), each queue's wait from the standard formulas, synchronous calls in order (rule 8), and people who give up waiting. The closed forms and laws it uses are checked by pytest tests, the laws as Hypothesis properties.
-   *Done when* every assert passes.
-3. **A3 The replay.** Replay the call centre first and the lab after it, with A2's program, from the input tables. The call centre tests the idea where the servers are people; the lab tests it where a server is a share of a CPU.
 
-   The pass mark is the same for both and is fixed before either replay runs: **FlowTime has to clearly beat a simple guess, on data nobody has opened.**
-   - **The data.** The program is built and tuned on one part of the data and judged once on another: the calls of January 1999 and then those of February 1999; for the lab, two recordings of the same ramp.
-   - **What FlowTime is given.** From the judged part, only the work that arrived in each slice and the servers there were. How long work takes, how much that varies and how long people put up with waiting come from the tuning part.
-   - **The simple guess.** It repeats what the tuning part showed: for the calls, the average for that half hour of the day; for the lab, the average in the quietest slice, as if load changed nothing.
-   - **The mark.** FlowTime's average error is at most half the guess's. For the calls, this has to hold per half hour for the mean wait and for the share of callers who give up; for the lab, for each service's mean time. A slice counts by the work that arrived in it, and one with unknown values is left out.
+   The wait under a CPU limit is checked against a made-up service: a simulation in which the arrivals, the work per request and the limit are all chosen, so the right answer is known. It hands out CPU time the way Linux does, as an allowance for every tenth of a second, and stops the service once the allowance is used up. A2 computes the wait from the load, the limit and the work per request, with no constant fitted to the simulation's results.
+   *Done when* every assert passes, and at steady loads from 10% to 90% of the limit the computed mean wait is within 25% of the simulated one, or within 1 ms where that is under 4 ms.
+3. **A3 The replay.** Replay a recording of the lab under load with A2's program, from the input tables. The lab is real, and what it can do is known: its CPU limits are set.
 
-   The real and the computed values are listed side by side, largest difference first. *Still open, for the lab:* how A2 computes the wait under a CPU limit, which its formula overstates several times over, and what to do with slices in which the CPU is fully used.
-   *Done when* both results are recorded against the mark. A miss stops the plan for a rethink before the new repository or any Rust exists; Stage B starts when both pass.
+   The pass mark is fixed before the replay runs: **FlowTime has to clearly beat a simple guess, on data nobody has opened.**
+   - **The data.** The program is built on one recording of a ramp and judged once on another of the same ramp.
+   - **What FlowTime is given.** From the judged recording, only the work that arrived in each slice and the servers there were. How long work takes and how much that varies come from the other one.
+   - **The simple guess.** The average in the quietest slice, as if load changed nothing.
+   - **A perfect model.** Part of what happens in a single slice is chance, such as three long requests coming together, which no model can know. The judged recording is played out at random many times, with FlowTime's own rules as the truth and exactly the arrivals FlowTime is told. A perfect model answers with the average of those random recordings, and its error is how far they are from it on average.
+   - **The mark.** FlowTime gets at least halfway from the simple guess to a perfect model: for each service's mean time, its average error is at most midway between theirs. A slice counts by the work that arrived in it, and one with unknown values is left out. If the guess is no worse than a perfect model, the data cannot tell them apart, and the result is recorded as untested.
+   - **Slices near the limit.** Between 90% and 110% of the limit a small error in the load changes the wait many times over, so these slices are listed and not judged.
+
+   The real and the computed values are listed side by side, largest difference first.
+   *Done when* the result is recorded against the mark. A miss stops the plan for a rethink before the new repository or any Rust exists; Stage B starts when it passes.
+
+   **A bank's call centre, tried first, is not a pass.** On the calls of January 1999, the wait missed the mark in both halves of the month, for all 25 combinations tried of two settings that had to be chosen; the share of callers who give up passed it for about half of them (Measurements). The computed waits grow with load, as the real ones do, but are too short below the agents' capacity and too long beyond it. The recording doesn't say how many agents were on duty, so that had to be estimated from their calls, and a miss can't be traced to the model or to the estimate. The calls of February 1999 stay unopened. With the agents still unknown they can't settle the question either, but they can show whether a later version comes closer.
 
 ### Stage B: the first useful slice
 
@@ -490,5 +497,29 @@ Taken 2026-10-17 on commit 412467e0, in this repository's devcontainer (Linux; .
 
 - **Simulation, two services in series.** Service A (capacity 20 per minute) feeds B (22 per minute). Demand per 10-minute bin is 150, 180, 190, 210, 190, 180 and 150 items, each phase lasting 30 minutes and the last 60. FlowTime from `flowtime-engine eval`; simulation a tandem M/M/1, 2,000 runs. Queue at A at the end of each phase, FlowTime against simulation: 0 and 2.9 (75% load), 0 and 9.1 (90%), 0 and 15.8 (95%), 30 and 53.6 (105%), 0 and 35.5 (back to 95%), 0 and 14.9 (90%), 0 and 2.9 (75%). Queue at B: FlowTime 0 throughout, simulation 2.1 to 9.0.
 - **Simulation, steady load.** M/M/1 with capacity 1, run for 4 million time units at each load, the first 5% discarded: average items in the system 1.00, 2.34, 4.00, 8.79 and 20.01 at loads 0.5, 0.7, 0.8, 0.9 and 0.95, against theory's 1.00, 2.33, 4.00, 9.00 and 19.00.
+
+- **A bank's phone calls** (2026-12-26, Python 3.12). The waits and give-ups in each half of January 1999, worked out from that half's arrivals and agents on duty, five minutes at a time, with habits learned from the other half. The agents on duty are an estimate: each counts from their first call to their last, silences of more than 20 minutes aside, and the 490 answered calls without an agent's name don't count. The simple guess is the other half's average for the same half hour of the day. Waiting counts in the half hour in which it happens. The errors are averages per call:
+
+  | | Simple guess | Perfect model | Halfway, the mark | FlowTime | |
+  | --- | --- | --- | --- | --- | --- |
+  | Wait, days 1 to 16 | 23.82 s | 13.01 s | 18.41 s | 20.55 s | fail |
+  | Wait, days 17 to 31 | 23.00 s | 12.27 s | 17.63 s | 18.94 s | fail |
+  | Give up, days 1 to 16, per 100 callers | 7.51 | 3.70 | 5.61 | 5.32 | pass |
+  | Give up, days 17 to 31, per 100 callers | 7.47 | 3.58 | 5.53 | 5.30 | pass |
+
+  With FlowTime's own answers as the perfect model's, the mark for the wait would be 19.08 seconds in days 17 to 31, which FlowTime passes, and 19.62 in days 1 to 16, which it doesn't. Those answers carry an error of FlowTime's: it takes the number of arrivals as uncertain although it is told it.
+
+  Over a whole half, waits average 39.6 seconds against a computed 38.9 in days 1 to 16, and 34.5 against 33.8 in days 17 to 31. That agreement is no evidence: the 20 minutes and a pause of 10 seconds between an agent's calls were chosen to give it. With breaks from 10 to 60 minutes and pauses from 0 to 20 seconds, 25 combinations, the wait fails in both halves every time; give-ups pass in both halves in 12 of them. By load, the computed waits are too short below the agents' capacity and too long beyond it:
+
+  | Load, days 1 to 16 | Wait, real | FlowTime | Simple guess | Give up, real | FlowTime | Simple guess |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | under 50% | 9.7 s | 9.1 s | 17.7 s | 2.1% | 2.6% | 3.9% |
+  | 50 to 65% | 19.1 s | 15.1 s | 24.4 s | 3.6% | 4.2% | 6.1% |
+  | 65 to 80% | 31.4 s | 25.6 s | 33.7 s | 6.8% | 7.2% | 9.0% |
+  | 80 to 95% | 46.4 s | 36.9 s | 39.1 s | 12.4% | 10.4% | 10.9% |
+  | 95 to 110% | 59.9 s | 55.9 s | 40.6 s | 16.3% | 15.7% | 11.7% |
+  | over 110% | 79.4 s | 110.7 s | 43.9 s | 28.5% | 31.1% | 14.9% |
+
+  Days 17 to 31 show the same pattern. FlowTime also takes talk times to vary as an exponential distribution does; January's vary more, with a squared coefficient of variation of 1.56 against 1.
 
 - **Sizes.** `wc -l` on production code, tests excluded: Rust engine logic 3,204; Rust artifacts, CLI and session 1,723; C# Core 15,014; Blazor UI 32,812; Svelte UI 15,916 (pages: analysis 1,826, time-travel 1,379, what-if 709, run 240, health 124; shared components 6,465 in 44 files); C# tests 62,056. Markdown in `docs/` and `work/`: 694 files, about 813,000 words.

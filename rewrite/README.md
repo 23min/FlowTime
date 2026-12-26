@@ -15,7 +15,7 @@ Nothing here is implemented, and nothing here is authority for this repository's
 
 ## Premise check (Stage A)
 
-`premise-check/service.py` computes services step by step (`spec.md`, Stage A, A2), using the standard library only; `premise-check/test_service.py` tests it against closed forms, laws and numbers the spec states. It follows the Python pack (`.guidance/packs/python/astral/`). From `premise-check/`, `uv run pytest` runs the tests, and `uv run ruff format`, `uv run ruff check` and `uv run ty check` keep the code in order. uv runs its own full Python 3.12, since this devcontainer's Python is Ubuntu's minimal one, which lacks parts of the standard library such as `dataclasses` and `json`.
+Python, standard library only (`spec.md`, Stage A). `premise-check/service.py` computes services step by step, `tables.py` holds the input tables, `replay.py` works a recording out from its arrivals and servers, and `judge.py` applies the pass mark. `calls.py` translates a bank's phone calls and judges them: `uv run calls.py CALLS_ZIP`. Each has its tests beside it. The code follows the Python pack (`.guidance/packs/python/astral/`). From `premise-check/`, `uv run pytest` runs the tests, and `uv run ruff format`, `uv run ruff check` and `uv run ty check` keep the code in order. uv runs its own full Python 3.12, since this devcontainer's Python is Ubuntu's minimal one, which lacks parts of the standard library such as `dataclasses` and `json`.
 
 ## Pages
 
@@ -41,6 +41,7 @@ Scripts and model files behind numbers the specs and pages cite. They run with N
 | Closed-form property | `evidence/measurements/closed-form/spike-property.js`; `spike-property-broken.js` is the same generator against a model with the queue carry removed, which the property must catch | `node spike-property.js <work-dir>` |
 | Simulation, spike model; simulation, steady load; Figures 4 and 5 | `evidence/measurements/simulation/fluid-limit.js` writes `fluid-limit.json`; `charts.js` draws the two figures from it with `svg-style.txt` | `node fluid-limit.js fluid-limit.json`, then `node charts.js fluid-limit.json svg-style.txt <svg-dir> <inline-dir>` |
 | Simulation, two services in series | `evidence/measurements/tandem/run.js` | `node run.js <work-dir>` |
+| A bank's phone calls | `premise-check/calls.py`; by load and by setting, `evidence/measurements/call-centre/by_load.py` and `settings.py`. The calls are not committed (`input-tables.md`, Sources) | from `premise-check/`, `uv run calls.py CALLS_ZIP`, and `uv run ../evidence/measurements/call-centre/by_load.py CALLS_ZIP`; `settings.py` the same way |
 | Four ways to write the same queue | `evidence/measurements/queue-forms/*.yaml` | each file through `flowtime run` and `flowtime-engine eval` |
 | Where each engine reads its own form | `evidence/measurements/engine-agreement/*.yaml` | the same |
 

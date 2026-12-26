@@ -1,0 +1,109 @@
+"""Tests for tables.py: from visits to the slices of rewrite/input-tables.md.
+
+Run from this folder: uv run pytest
+"""
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from tables import Visit, slices
+
+
+def finished(arrived: float, started: float | None, ended: float, server: str | None = "a") -> Visit:
+    return Visit("agents", arrived, started, ended, "finished", server)
+
+
+def left(arrived: float, ended: float) -> Visit:
+    return Visit("agents", arrived, None, ended, "left")
+
+
+def test_a_visit_counts_in_the_slice_it_arrives_in_and_the_one_it_ends_in() -> None:
+    first, second = slices([finished(5, 8, 12)], start=0, seconds=10, count=2)
+
+    assert (first.arrived, first.finished, first.inside) == (1, 0, 1)
+    assert (second.arrived, second.finished, second.inside) == (0, 1, 0)
+    assert (second.time_inside, second.time_waiting) == (7, 3)
+
+
+def test_a_moment_on_a_boundary_belongs_to_the_slice_it_starts() -> None:
+    first, second = slices([finished(0, 0, 10, "a"), finished(10, 10, 15, "b")], start=0, seconds=10, count=2)
+
+    assert (first.arrived, first.finished, first.inside) == (1, 0, 1)
+    assert (second.arrived, second.finished, second.inside) == (1, 2, 0)
+    assert (first.servers, second.servers) == (1, 1)
+
+
+def test_work_is_split_over_the_slices_it_spans() -> None:
+    (first, second, third) = slices([finished(0, 4, 23)], start=0, seconds=10, count=3)
+
+    assert [first.worked, second.worked, third.worked] == [6, 10, 3]
+    assert [first.servers, second.servers, third.servers] == [1, 1, 1]
+
+
+def test_a_server_with_several_visits_counts_once() -> None:
+    (only,) = slices([finished(0, 0, 3, "a"), finished(1, 3, 6, "a"), finished(2, 2, 5, "b")], 0, 10, 1)
+
+    assert only.servers == 2
+
+
+def test_who_gives_up_counts_as_left_and_does_no_work() -> None:
+    (only,) = slices([left(1, 4), finished(0, 0, 9)], start=0, seconds=10, count=1)
+
+    assert (only.arrived, only.finished, only.left) == (2, 1, 1)
+    assert (only.time_inside, only.time_waiting, only.worked) == (9, 0, 9)
+
+
+def test_failed_work_is_finished_work_that_went_wrong() -> None:
+    (only,) = slices([Visit("shop", 0, 0, 1, "failed", "a"), finished(0, 0, 2)], start=0, seconds=10, count=1)
+
+    assert (only.finished, only.failed) == (2, 1)
+
+
+def test_what_the_source_does_not_say_is_unknown() -> None:
+    (only,) = slices([finished(0, None, 5, None)], start=0, seconds=10, count=1)
+
+    assert only.time_inside == 5
+    assert (only.time_waiting, only.time_calls, only.worked, only.servers) == (None, None, None, None)
+
+
+def test_time_spent_on_calls_is_added_up_when_every_visit_has_it() -> None:
+    known = [
+        Visit("shop", 0, 0, 4, "finished", "a", on_calls=1),
+        Visit("shop", 0, 0, 5, "finished", "a", on_calls=2),
+    ]
+
+    assert slices(known, 0, 10, 1)[0].time_calls == 3
+    assert slices([finished(0, 0, 1), *known], 0, 10, 1)[0].time_calls is None
+
+
+def test_visits_outside_the_recording_count_only_where_they_overlap_it() -> None:
+    (only,) = slices(
+        [finished(-20, -20, -5), finished(-3, 0, 4), finished(8, 8, 30), finished(40, 40, 50)], 0, 10, 1
+    )
+
+    assert (only.arrived, only.finished, only.inside, only.worked) == (1, 1, 1, 6)
+
+
+@given(
+    st.lists(
+        st.tuples(
+            st.integers(0, 99), st.integers(0, 60), st.integers(0, 60), st.booleans(), st.sampled_from("abc")
+        ),
+        max_size=30,
+    )
+)
+def test_nothing_is_lost_or_made_up(raw: list[tuple[int, int, int, bool, str]]) -> None:
+    visits = [left(a, a + w) if gone else finished(a, a + w, a + w + t, s) for a, w, t, gone, s in raw]
+
+    table = slices(visits, start=0, seconds=10, count=30)
+
+    inside = 0
+    for row in table:
+        inside += row.arrived - row.finished - row.left
+        assert row.inside == inside
+    assert inside == 0
+    assert sum(row.arrived for row in table) == len(visits)
+    assert sum(row.worked or 0 for row in table) == pytest.approx(
+        sum(v.ended - v.started for v in visits if v.started is not None)
+    )
