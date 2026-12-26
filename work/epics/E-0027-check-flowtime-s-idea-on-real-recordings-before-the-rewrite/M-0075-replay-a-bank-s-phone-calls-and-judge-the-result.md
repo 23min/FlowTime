@@ -27,7 +27,7 @@ acs:
 ---
 ## Goal
 
-Find out whether FlowTime explains real waiting: replay a month of a bank's phone calls that nobody has opened, and judge the result against the pass mark in `rewrite/spec.md`, Stage A, step A3.
+Find out what a real call centre can tell about FlowTime's way of modelling: work out January 1999's waits from its arrivals and agents, and judge them against a simple guess and a perfect model.
 
 ## Closes
 
@@ -37,7 +37,7 @@ Find out whether FlowTime explains real waiting: replay a month of a bank's phon
 
 - `rewrite/input-tables.md` defines the tables and shows four real rows from the calls of 3 January 1999. `rewrite/evidence/measurements/input-tables/examples.py` produced them.
 - `rewrite/premise-check/service.py` computes waits from the standard formulas and assumes that nobody gives up. In January, 3,101 of the 30,119 calls that reached the agents ended with the caller giving up.
-- Only January's file has been opened. February's stays closed until the last criterion.
+- Only January's file has been opened. February's stays closed.
 
 ## Acceptance criteria
 
@@ -55,7 +55,7 @@ Per half hour, the replay takes the calls that arrived and the agents on duty fr
 
 ### AC-4 — The judge applies the pass mark
 
-The judge sets FlowTime's error beside those of the simple guess and of a perfect model, as step A3 defines them. **Pass criterion**: an error exactly midway between the two passes and one just above it fails, separately for the mean wait and for the share who give up; a month played out at random by FlowTime's own rules, with the judged month's arrivals and agents, has on average the waits and give-ups FlowTime computes. **Edge cases**: half hours are weighted by their calls; a half hour with an unknown value is left out and counted as such; a guess no worse than a perfect model is recorded as untested. **Code references**: `rewrite/premise-check/judge.py`; `rewrite/premise-check/test_judge.py`.
+The judge sets FlowTime's error beside those of the simple guess and of a perfect model, as `rewrite/spec.md`, step A3, defines them. **Pass criterion**: an error exactly midway between the two passes and one just above it fails, separately for the mean wait and for the share who give up; a month played out at random by FlowTime's own rules gets exactly the judged month's arrivals, and has on average the waits and give-ups FlowTime computes once the number of arrivals varies as FlowTime assumes. **Edge cases**: half hours are weighted by their calls; a half hour with an unknown value is left out and counted as such; a guess no worse than a perfect model is recorded as untested. **Code references**: `rewrite/premise-check/judge.py`; `rewrite/premise-check/test_judge.py`.
 
 ### AC-5 — February is replayed once and the result recorded
 
@@ -63,14 +63,14 @@ After the four criteria above are met and the program is committed, February's f
 
 ## Constraints
 
-- Tuning uses January only. Any change to the program after February is opened needs another unopened month.
+- Only January is used; February stays closed.
 - The call files are not committed. The tests use small made-up files and, for the rows of 3 January, a local copy that they skip without.
 - Standard library only at run time.
 
 ## Out of scope
 
 - The lab's replay and the wait under a CPU limit: the lab's milestones.
-- The other ten months, unless the verdict calls for them.
+- February and the other ten months.
 
 ## Dependencies
 
@@ -87,9 +87,12 @@ After the four criteria above are met and the program is committed, February's f
 
 ## Decisions made during implementation
 
-- (none)
+- The call centre doesn't decide whether the rewrite starts, and February stays closed: the number of agents on duty isn't recorded, so a miss can't be traced to the model or to the estimate (`rewrite/spec.md`, step A3).
 
 ## Validation
+
+- 2026-12-26, in this devcontainer: `uv run calls.py data/calls-1999-01.zip` judged each half of January with habits from the other half. Expected: FlowTime's average miss per half hour at or below the halfway mark in all four comparisons. Observed: the wait fails in days 1 to 16 (20.65 seconds against 19.71) and passes in days 17 to 31 (18.95 against 19.11); give-ups pass in both. Not a pass. `rewrite/spec.md`, Measurements, has the full table.
+- `uv run ../evidence/measurements/call-centre/by_load.py data/calls-1999-01.zip`: computed waits grow with load as the real ones do up to the agents' capacity, and too fast beyond it.
 
 ## Deferrals
 
