@@ -15,7 +15,12 @@ counts. Times are in seconds, rates per second.
 
 import math
 from dataclasses import dataclass, field
+from itertools import accumulate
 from typing import Literal
+
+PERIOD = 0.1  # seconds: how often Linux hands out a new allowance of CPU time, by default
+PARTS = 2  # run_limited counts work in halves of a request's; finer parts give the same
+NEGLIGIBLE = 1e-9  # a chance this small is left out of run_limited
 
 
 def erlang_c(servers: int, offered: float) -> float:
@@ -195,3 +200,83 @@ def run_queue(
     if patience > 0:
         left += waiting / patience
     return Stretch(waiting, finished, left, state)
+
+
+def poisson(mean: float) -> list[float]:
+    """The chances of 0, 1, 2, ... random events when `mean` are expected, until the rest is negligible."""
+    if mean == 0:
+        return [1.0]
+    most = math.ceil(mean + 8 * math.sqrt(mean)) + 20
+    return [math.exp(n * math.log(mean) - mean - math.lgamma(n + 1)) for n in range(most)]
+
+
+def total(one: list[float], other: list[float]) -> list[float]:
+    """The chances of the sum of two counts, from the chances of each."""
+    short, long = sorted((one, other), key=len)
+    flipped, zeros = short[::-1], [0.0] * (len(short) - 1)
+    padded = [*zeros, *long, *zeros]
+    chances = [math.sumprod(flipped, padded[i : i + len(short)]) for i in range(len(zeros) + len(long))]
+    while len(chances) > 1 and chances[-1] < NEGLIGIBLE:
+        chances.pop()
+    return chances
+
+
+def total_work(requests: list[float], one: list[float]) -> list[float]:
+    """The chances of 0, 1, 2, ... parts of work together: requests[n] is the chance that n requests come,
+    and one[k] that a request brings k parts."""
+    chances = [0.0]
+    for p in reversed(requests):
+        chances = total(chances, one)
+        chances[0] += p
+    return chances
+
+
+def run_limited(
+    state: list[float],
+    arrival_rate: float,
+    work: float,
+    varies: bool,
+    limit: float,
+    cores: int,
+    periods: int,
+) -> Stretch:
+    """A service under a CPU limit over a number of periods, starting from how much work may be left over.
+
+    In every period the service may use `limit` x PERIOD of CPU time. Work within that allowance is done at
+    once here, and what goes beyond it is left over for the next period. A request needs `work` CPU seconds:
+    always the same, or varying around it as an exponential distribution does.
+
+    state[k] is the chance that k parts of work are left over, a part being `work` / PARTS. How many requests
+    wait follows from that: a stopped request still needs half its work on average if work is constant, and
+    `work` if it is exponential, however much it has had.
+    """
+    # The wait for a core. The limit lets no more work through than this.
+    core = mean_wait_fcfs(min(arrival_rate, limit / work), work, cores, 1, varies)
+    waiting = arrival_rate * periods * PERIOD * core
+    before = sum(k * p for k, p in enumerate(state))
+    if limit < cores:
+        if varies:
+            gone = -math.expm1(-1 / PARTS)  # the chance that a request needs less than one part
+            most = math.ceil(-math.log(NEGLIGIBLE) * PARTS)
+            one = [1 - gone * PARTS, *(gone**2 * PARTS * (1 - gone) ** k for k in range(most))]
+        else:
+            one = [*[0.0] * PARTS, 1.0]
+        expected = arrival_rate * PERIOD
+        requests = poisson(expected)
+        # The chance that n requests have come by a moment picked at random in the period.
+        by_now = [(1 - c) / expected for c in accumulate(requests)] if expected else [1.0]
+        # An allowance of 8.3 parts is 8 parts, and 9 three times out of ten. Index 0 is the 9.
+        whole = math.floor(limit * PERIOD / work * PARTS)
+        extra = limit * PERIOD / work * PARTS - whole
+        allowance = whole + 1
+        during = total([extra, 1 - extra], total_work(by_now, one))
+        by_the_end = total([extra, 1 - extra], total_work(requests, one))
+        needed = PARTS if varies else PARTS / 2  # by a stopped request
+        for _ in range(periods):
+            waiting += PERIOD / needed * sum(k * p for k, p in enumerate(total(during, state)[allowance:]))
+            left = total(by_the_end, state)
+            state = [sum(left[: allowance + 1]), *left[allowance + 1 :]]
+            everything = sum(state)
+            state = [p / everything for p in state]
+    after = sum(k * p for k, p in enumerate(state))
+    return Stretch(waiting, arrival_rate * periods * PERIOD - (after - before) / PARTS, 0.0, state)
