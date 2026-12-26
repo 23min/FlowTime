@@ -69,6 +69,18 @@ def test_time_on_calls_is_taken_from_the_work_that_made_them() -> None:
     assert work.on_calls == 0
 
 
+def test_time_on_calls_is_unknown_where_some_calls_do_not_say_which_work_made_them() -> None:
+    checkout = "hipstershop.CheckoutService/PlaceOrder"
+    order = [
+        span("checkoutservice", checkout, "order", "call", ms=9),
+        span("checkoutservice", "hipstershop.CartService/GetCart", "cart", "order", ms=2),
+        span("checkoutservice", "hipstershop.CurrencyService/Convert", "alone", ms=5),
+    ]
+    page, _, work = translate([*PAGE, *order]).visits
+    assert page.on_calls == pytest.approx(0.025)
+    assert work.on_calls is None
+
+
 def test_the_shop_never_says_when_work_began() -> None:
     assert [visit.started for visit in translate(PAGE).visits] == [None, None]
 
@@ -81,10 +93,10 @@ def test_the_outcome_is_what_the_status_says_and_unknown_without_one(status, out
 
 @pytest.mark.parametrize(
     "operation",
-    ["grpc.health.v1.Health/Check", "opentelemetry.proto.collector.trace.v1.TraceService/Export"],
+    ["/grpc.health.v1.Health/Check", "opentelemetry.proto.collector.trace.v1.TraceService/Export"],
 )
-def test_health_checks_and_the_tracing_tools_messages_are_not_work(operation: str) -> None:
-    assert translate([span("productcatalogservice", operation, "x")]).visits == []
+def test_health_checks_and_the_tracing_tools_messages_are_neither_work_nor_calls(operation: str) -> None:
+    assert translate([*PAGE, span("productcatalogservice", operation, "x", at=1)]) == translate(PAGE)
 
 
 def test_a_record_named_after_another_service_is_a_call_to_it() -> None:
@@ -126,6 +138,20 @@ def test_callers_and_receivers_count_the_same_work(incident: Recording) -> None:
         "currencyservice": 2,
     }
     assert set(made) - set(arrived) == {"cartservice", "adservice", "shippingservice"}
+
+
+@needs_the_recording
+def test_time_on_calls_agrees_with_the_links_where_it_is_known(incident: Recording) -> None:
+    links = incident.links(10)
+    for place, rows in incident.places(10).items():
+        calling = [link for (sender, _), link in links.items() if sender == place]
+        on_calls = [row.time_calls for row in rows if row.finished]
+        known = [seconds for seconds in on_calls if seconds is not None]
+        if place == "checkoutservice":
+            assert known == []
+        else:
+            assert len(known) == len(on_calls)
+            assert sum(known) == pytest.approx(sum(row.time for link in calling for row in link), rel=0.001)
 
 
 @needs_the_recording

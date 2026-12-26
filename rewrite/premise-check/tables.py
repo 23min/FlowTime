@@ -7,11 +7,11 @@ import csv
 import json
 import math
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import astuple, dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 
 @dataclass(frozen=True)
@@ -107,11 +107,12 @@ class Call:
 
 @dataclass
 class Link:
-    """What one place passed to another in one slice of time; a call counts where it was made."""
+    """What one place passed to another in one slice of time; rewrite/input-tables.md defines each column."""
 
     start: float
     seconds: float
     passed: int = 0
+    answered: int = 0
     time: float = 0
 
 
@@ -141,11 +142,14 @@ class Recording:
             lambda: [Link(self.start + i * seconds, seconds) for i in range(count)]
         )
         for call in self.calls:
-            i = math.floor((call.made - self.start) / seconds)
-            if 0 <= i < count:
-                row = table[call.sender, call.receiver][i]
-                row.passed += 1
-                row.time += call.seconds
+            rows = table[call.sender, call.receiver]
+            made = math.floor((call.made - self.start) / seconds)
+            answered = math.floor((call.made + call.seconds - self.start) / seconds)
+            if 0 <= made < count:
+                rows[made].passed += 1
+            if 0 <= answered < count:
+                rows[answered].answered += 1
+                rows[answered].time += call.seconds
         return dict(table)
 
     def whole(self, seconds: float) -> int:
@@ -179,34 +183,40 @@ def save(recording: Recording, seconds: float, folder: Path) -> None:
 
 
 def load(folder: Path) -> tuple[Places, Links]:
-    """Read back what `save` wrote."""
+    """Read slices.csv and links.csv. A column that is missing is unknown."""
 
-    def read(name: str) -> list[list[str]]:
+    def read[T: (Slice, Link)](
+        name: str, keys: tuple[str, ...], row_type: type[T]
+    ) -> Iterator[tuple[list[str], T]]:
+        names = [field.name for field in fields(row_type) if field.name != "start"]
         with (folder / name).open(newline="") as file:
-            return list(csv.reader(file))[1:]
-
-    def numbers(start: str, *values: str) -> list:
-        return [datetime.fromisoformat(start).timestamp(), *(json.loads(v) if v else None for v in values)]
+            for row in csv.DictReader(file):
+                values: dict[str, Any] = {n: json.loads(row[n]) if row.get(n) else None for n in names}
+                yield (
+                    [row[k] for k in keys],
+                    row_type(datetime.fromisoformat(row["start"]).timestamp(), **values),
+                )
 
     places: Places = defaultdict(list)
-    for place, *row in read("slices.csv"):
-        places[place].append(Slice(*numbers(*row)))
+    for (place,), row in read("slices.csv", ("place",), Slice):
+        places[place].append(row)
     links: Links = defaultdict(list)
-    for sender, receiver, *row in read("links.csv"):
-        links[sender, receiver].append(Link(*numbers(*row)))
+    for (sender, receiver), row in read("links.csv", ("from", "to"), Link):
+        links[sender, receiver].append(row)
     return dict(places), dict(links)
 
 
 def lost_per_call(places: Places, links: Links) -> dict[str, list[float | None]]:
     """For each place that is called, slice by slice: how much longer its callers wait for a call than its
-    work takes. That time goes by on the way there and back, or before the place notices the call."""
+    work takes. That time goes by on the way there and back, or before the place notices the call. These are
+    averages, so a few callers who lose much look like many who lose little."""
     calling: dict[str, list[list[Link]]] = defaultdict(list)
     for (_, receiver), rows in links.items():
         calling[receiver].append(rows)
     lost: dict[str, list[float | None]] = {}
     for receiver, callers in calling.items():
         waits = [
-            (sum(link.passed for link in now), sum(link.time for link in now))
+            (sum(link.answered for link in now), sum(link.time for link in now))
             for now in zip(*callers, strict=True)
         ]
         lost[receiver] = [

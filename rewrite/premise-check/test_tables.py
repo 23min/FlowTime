@@ -128,21 +128,26 @@ def test_nothing_is_lost_or_made_up(raw: list[tuple[int, int, int, bool, str]]) 
     )
 
 
-def test_a_link_counts_a_call_and_all_its_time_where_the_call_was_made() -> None:
+def test_a_call_is_passed_when_it_is_made_and_answered_with_all_its_time_when_it_ends() -> None:
     calls = [Call("page", "cart", 9, 4), Call("page", "cart", 10, 1), Call("cart", "store", 2, 1)]
 
     links = Recording([], calls, start=0, end=20).links(10)
 
-    assert [(row.passed, row.time) for row in links["page", "cart"]] == [(1, 4), (1, 1)]
-    assert [(row.passed, row.time) for row in links["cart", "store"]] == [(1, 1), (0, 0)]
+    assert [(row.passed, row.answered, row.time) for row in links["page", "cart"]] == [(1, 0, 0), (1, 2, 5)]
+    assert [(row.passed, row.answered, row.time) for row in links["cart", "store"]] == [(1, 1, 1), (0, 0, 0)]
 
 
-def test_a_call_outside_the_whole_slices_is_not_in_the_table() -> None:
-    calls = [Call("page", "cart", -1, 2), Call("page", "cart", 9, 4), Call("page", "cart", 20, 1)]
+def test_only_what_falls_inside_the_whole_slices_is_in_the_table() -> None:
+    calls = [
+        Call("page", "cart", -3, 1),
+        Call("page", "cart", -1, 2),
+        Call("page", "cart", 9, 40),
+        Call("page", "cart", 20, 0.5),
+    ]
 
     links = Recording([], calls, start=0, end=21).links(10)
 
-    assert [(row.passed, row.time) for row in links["page", "cart"]] == [(1, 4), (0, 0)]
+    assert [(row.passed, row.answered, row.time) for row in links["page", "cart"]] == [(1, 1, 2), (0, 0, 0)]
 
 
 def test_saved_tables_read_back_the_same_with_unknown_still_unknown(tmp_path) -> None:
@@ -162,9 +167,21 @@ def test_saved_tables_read_back_the_same_with_unknown_still_unknown(tmp_path) ->
     )
     assert first == "shop,2024-01-15T21:36:00Z,10,1,1,,0,0,1.265625,,0.5,,"
     assert (tmp_path / "links.csv").read_text().splitlines()[:2] == [
-        "from,to,start,seconds,passed,time",
-        "shop,agents,2024-01-15T21:36:00Z,10,0,0",
+        "from,to,start,seconds,passed,answered,time",
+        "shop,agents,2024-01-15T21:36:00Z,10,0,0,0",
     ]
+
+
+def test_a_column_that_is_missing_from_a_file_is_unknown(tmp_path) -> None:
+    (tmp_path / "slices.csv").write_text("arrived,place,start,seconds\n7,desk,2024-01-15T21:36:00Z,10\n")
+    (tmp_path / "links.csv").write_text("from,to,start,seconds,passed\n")
+
+    places, links = load(tmp_path)
+
+    (row,) = places["desk"]
+    assert (row.start, row.seconds, row.arrived) == (1705354560, 10, 7)
+    assert (row.finished, row.worked, row.servers) == (None, None, None)
+    assert links == {}
 
 
 def test_time_is_lost_when_callers_wait_longer_than_the_work_takes() -> None:
@@ -182,7 +199,15 @@ def test_the_loss_is_unknown_where_the_receiver_keeps_no_records() -> None:
     assert lost_per_call(recording.places(10), recording.links(10)) == {"cart": [None]}
 
 
-def test_the_loss_is_unknown_in_a_slice_without_finished_work_or_without_calls() -> None:
-    recording = Recording([Visit("store", 1, None, 12, "finished")], [Call("page", "store", 0, 13)], 0, 20)
+def test_the_loss_is_unknown_in_a_slice_without_finished_work_or_without_answers() -> None:
+    recording = Recording([Visit("store", 1, None, 9, "finished")], [Call("page", "store", 0, 11)], 0, 20)
 
     assert lost_per_call(recording.places(10), recording.links(10)) == {"store": [None, None]}
+
+
+def test_work_that_slows_down_is_not_time_lost_on_the_way() -> None:
+    work = [Visit("store", 1, None, 2, "finished"), Visit("store", 3, None, 33, "finished")]
+    calls = [Call("page", "store", 1, 1), Call("page", "store", 3, 30)]
+    recording = Recording(work, calls, start=0, end=40)
+
+    assert lost_per_call(recording.places(10), recording.links(10)) == {"store": [0, None, None, 0]}

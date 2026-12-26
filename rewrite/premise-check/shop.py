@@ -18,7 +18,9 @@ import pyarrow.parquet
 from tables import Call, Recording, Visit, load, lost_per_call, save
 
 SECONDS = 10  # the length of a slice
-NOT_WORK = {"health", "traceservice"}  # health checks, and the tracing tool sending its own records
+# Health checks, and the tracing tool sending its own records. The front end's own health checks are recorded
+# as pages, so they count as work: about 288 of the incident's 17,204, going by the regular times they come.
+NOT_WORK = {"health", "traceservice"}
 COLUMNS = "traceID spanID parentSpanID serviceName operationName startTime duration statusCode".split()
 
 
@@ -32,11 +34,14 @@ def translate(records: Iterable[dict]) -> Recording:
     """A record named after its own service is work arriving there. Any other is a call."""
     records = [r for r in records if asked(r) not in NOT_WORK]
     calls = []
+    unplaced = set()  # services with calls that don't say which piece of work made them
     on_calls: dict[tuple[str, str], float] = defaultdict(float)
     for r in records:
         if asked(r) != r["serviceName"]:
             calls.append(Call(r["serviceName"], asked(r), r["startTime"] / 1e6, r["duration"] / 1e6))
             on_calls[r["traceID"], r["parentSpanID"]] += r["duration"] / 1e6
+            if not r["parentSpanID"]:
+                unplaced.add(r["serviceName"])
     visits = [
         Visit(
             place=r["serviceName"],
@@ -44,12 +49,12 @@ def translate(records: Iterable[dict]) -> Recording:
             started=None,
             ended=(r["startTime"] + r["duration"]) / 1e6,
             outcome=None if r["statusCode"] is None else "failed" if r["statusCode"] else "finished",
-            on_calls=on_calls[r["traceID"], r["spanID"]],
+            on_calls=None if r["serviceName"] in unplaced else on_calls[r["traceID"], r["spanID"]],
         )
         for r in records
         if asked(r) == r["serviceName"]
     ]
-    moments = [r["startTime"] / 1e6 for r in records] or [0.0]
+    moments = [r["startTime"] / 1e6 for r in records]
     return Recording(visits, calls, math.floor(min(moments)), max(moments))
 
 
