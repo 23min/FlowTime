@@ -23,7 +23,7 @@ acs:
       tdd_phase: done
     - id: AC-5
       title: February is replayed once and the result recorded
-      status: open
+      status: cancelled
 ---
 ## Goal
 
