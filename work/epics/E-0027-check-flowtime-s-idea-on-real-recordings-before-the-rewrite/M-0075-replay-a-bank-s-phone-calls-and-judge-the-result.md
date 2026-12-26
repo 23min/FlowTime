@@ -85,6 +85,8 @@ After the four criteria above are met and the program is committed, February's f
 
 ## Release note
 
+No user-visible change: the premise check is a program for planning the rewrite, and FlowTime itself is untouched.
+
 ## Decisions made during implementation
 
 - The call centre doesn't decide whether the rewrite starts, and February stays closed: the number of agents on duty isn't recorded, so a miss can't be traced to the model or to the estimate (`rewrite/spec.md`, step A3).
@@ -93,6 +95,7 @@ After the four criteria above are met and the program is committed, February's f
 
 - 2026-12-26, in this devcontainer: `uv run calls.py data/calls-1999-01.zip` judged each half of January with habits from the other half. Expected: FlowTime's average miss per half hour at or below the halfway mark in all four comparisons. Observed: the wait fails in days 1 to 16 (20.65 seconds against 19.71) and passes in days 17 to 31 (18.95 against 19.11); give-ups pass in both. Not a pass. `rewrite/spec.md`, Measurements, has the full table.
 - `uv run ../evidence/measurements/call-centre/by_load.py data/calls-1999-01.zip`: computed waits grow with load as the real ones do up to the agents' capacity, and too fast beyond it.
+- `uv run pytest`: 93 passed. `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check`: clean.
 
 ## Deferrals
 
