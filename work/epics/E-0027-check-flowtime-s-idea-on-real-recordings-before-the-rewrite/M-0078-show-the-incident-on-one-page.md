@@ -10,7 +10,7 @@ acs:
     - id: AC-1
       title: The page draws the places and the work between them from the tables alone
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-2
       title: Moving through time changes every number and chart on the page
       status: open
