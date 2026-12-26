@@ -11,7 +11,7 @@ acs:
       tdd_phase: done
     - id: AC-2
       title: The links say who called whom, how often, and how long the caller waited
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-3
       title: The tables alone show where the incident loses its time
