@@ -1,8 +1,8 @@
 """Judge a replay: its error beside those of a simple guess and of a perfect model (rewrite/spec.md, step A3).
 
 Even a perfect model misses, because part of what happens in one slice is chance. How much is found by
-playing the same arrivals and servers out at random, many times, with FlowTime's own rules as the truth. The
-number of arrivals is not chance: FlowTime is told it.
+playing the same arrivals and servers out at random, many times, with FlowTime's own rules as the truth. A
+perfect model answers with the average of those random recordings, and its error is how far they are from it.
 
 Values are totals per slice, such as the seconds everyone who waited spent waiting in it. An error is the
 summed difference shared among all the work that arrived, so a slice counts by its arrivals.
@@ -32,7 +32,10 @@ def play(
         while now < seconds:
             queue = max(inside - on_duty, 0)
             finishing = min(inside, on_duty) / habits.work_at(i * seconds)
-            leaving = queue / habits.patience
+            if habits.patience == 0 and queue:
+                inside, left = on_duty, left + queue
+                continue
+            leaving = queue / habits.patience if queue else 0.0
             ending = now + rng.expovariate(finishing + leaving) if finishing + leaving > 0 else math.inf
             arriving = arrivals[-1] if arrivals else seconds
             waiting += queue * (min(ending, arriving) - now)
@@ -104,16 +107,17 @@ def judge(
     real: Sequence[float | None],
     guess: Sequence[float | None],
     computed: Sequence[float],
-    played: Iterable[Sequence[float]],
+    played: Sequence[Sequence[float]],
 ) -> Judgement:
-    """FlowTime's computed values against the real ones; `played` holds the values of each random month."""
+    """FlowTime's computed values against the real ones; `played` holds each random recording's."""
     rows = [
         (i, r, g)
         for i, (n, r, g) in enumerate(zip(arrived, real, guess, strict=True))
         if n and r is not None and g is not None
     ]
     pieces = sum(arrived[i] for i, _, _ in rows)
-    chance = [sum(abs(computed[i] - month[i]) for i, _, _ in rows) / pieces for month in played]
+    average = [sum(values) / len(played) for values in zip(*played, strict=True)]
+    chance = [sum(abs(month[i] - average[i]) for i, _, _ in rows) / pieces for month in played]
     return Judgement(
         guess=sum(abs(g - r) for _, r, g in rows) / pieces,
         flowtime=sum(abs(computed[i] - r) for i, r, _ in rows) / pieces,

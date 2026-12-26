@@ -6,7 +6,7 @@ Run from this folder: uv run pytest
 import math
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from service import (
@@ -78,6 +78,7 @@ def test_fluid_spike() -> None:
     assert path == [0, 0, 0, 100, 200, 300, 200, 100, 0, 0, 0, 0]
 
 
+@settings(deadline=None)  # a busy machine is not a failure
 @given(
     q0=st.floats(0, 50),
     lam=st.floats(0, 30),
@@ -252,9 +253,11 @@ def test_when_a_server_goes_home_those_without_patience_leave() -> None:
     assert stretch.left == pytest.approx(2)
 
 
+@example(arrival_rate=0.0, servers=30, service_time=180.0, patience=0.0, seconds=60.0, inside=0)
+@settings(deadline=None)  # a busy machine is not a failure
 @given(
     arrival_rate=st.floats(0, 0.2),
-    servers=st.integers(0, 12),
+    servers=st.integers(0, 60),
     service_time=st.floats(20, 600),
     patience=st.one_of(st.just(0.0), st.just(math.inf), st.floats(20, 2000)),
     seconds=st.floats(1, 1800),

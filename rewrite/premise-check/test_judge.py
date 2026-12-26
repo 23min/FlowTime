@@ -72,6 +72,14 @@ def test_without_agents_and_with_endless_patience_everyone_keeps_waiting() -> No
     assert first.left == first.finished == second.left == second.finished == 0
 
 
+def test_with_no_patience_nobody_waits() -> None:
+    month = play([50, 20], [5, 0], 1800, Habits((200.0,) * 24, 0), random.Random(1))
+
+    assert [row.waiting for row in month] == [0, 0]
+    assert len(month[0].state) - 1 > 1  # these leave together when the agents go home
+    assert month[1].left == len(month[0].state) - 1 + 20
+
+
 def test_waiting_is_counted_in_the_slices_it_happens_in() -> None:
     visits = [
         Visit("agents", 50, 250, 900, "finished", "ANAT"),
@@ -107,29 +115,31 @@ def test_the_simple_guess_leaves_out_slices_whose_value_is_unknown() -> None:
 def test_an_error_exactly_midway_passes_and_one_just_above_fails() -> None:
     """The guess misses by 3 and a perfect model by 1."""
     midway = judge(arrived=[1], real=[0], guess=[3], computed=[2], played=[[1], [3]])
-    above = judge(arrived=[1], real=[0], guess=[3], computed=[2.001], played=[[1.001], [3.001]])
+    above = judge(arrived=[1], real=[0], guess=[3], computed=[2.001], played=[[1], [3]])
 
     assert (midway.guess, midway.flowtime, midway.perfect, midway.result) == (3, 2, 1, "pass")
-    assert (above.guess, above.flowtime, above.result) == (3, 2.001, "fail")
-    assert above.perfect == pytest.approx(1)
+    assert (above.guess, above.flowtime, above.perfect, above.result) == (3, 2.001, 1, "fail")
 
 
-def test_a_perfect_models_error_is_the_average_over_the_random_months() -> None:
+def test_a_perfect_model_answers_with_the_average_of_the_random_months() -> None:
+    """The months are around (2, 3), which they miss by (2 + 3), (2 + 3) and nothing. What FlowTime computes
+    makes no difference."""
     result = judge(
-        arrived=[1, 1], real=[0, 0], guess=[9, 9], computed=[4, 4], played=[[4, 6], [0, 4], [3, 3]]
+        arrived=[1, 1], real=[0, 0], guess=[9, 9], computed=[50, 0], played=[[4, 6], [0, 0], [2, 3]]
     )
 
-    assert result.perfect == (1 + 2 + 1) / 3
+    assert result.perfect == pytest.approx((5 + 5 + 0) / 2 / 3)
 
 
 def test_slices_count_by_the_work_that_arrived_in_them() -> None:
-    """Ten calls whose average wait is off by 1 s and one whose wait is off by 12 s: 22 s over 11 calls.
-    A slice without arrivals doesn't count, whatever happened in it."""
+    """Ten calls whose average wait is off by 2 s and one whose wait is off by 13 s: 33 s over 11 calls, most
+    of it from the ten. A slice without arrivals doesn't count, whatever happened in it."""
     result = judge(
-        arrived=[10, 1, 0], real=[50, 3, 0], guess=[0, 0, 0], computed=[60, 15, 99], played=[[0, 0, 0]]
+        arrived=[1, 10, 0], real=[3, 50, 0], guess=[0, 0, 0], computed=[16, 70, 99], played=[[0, 0, 0]]
     )
 
-    assert result.flowtime == 22 / 11
+    assert result.flowtime == 33 / 11
+    assert result.largest == [1, 0]
     assert result.left_out == 0
 
 
@@ -141,7 +151,10 @@ def test_a_slice_with_an_unknown_value_is_left_out_and_counted(real, guess) -> N
     assert result.largest == [2, 0]
 
 
-@pytest.mark.parametrize("played", [[2], [2.5]])
-def test_a_guess_no_worse_than_a_perfect_model_leaves_the_question_open(played) -> None:
+@pytest.mark.parametrize("chance", [2, 2.5])
+def test_a_guess_no_worse_than_a_perfect_model_leaves_the_question_open(chance) -> None:
     """The guess misses by 2 and FlowTime by nothing, but so much is chance that it proves nothing."""
-    assert judge(arrived=[1], real=[0], guess=[2], computed=[0], played=[played]).result == "untested"
+    assert (
+        judge(arrived=[1], real=[0], guess=[2], computed=[0], played=[[-chance], [chance]]).result
+        == "untested"
+    )

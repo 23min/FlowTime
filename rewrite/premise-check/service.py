@@ -150,7 +150,7 @@ def run_queue(
     waiting = finished = 0.0
     while seconds > 0:
         expected = arrival_rate * seconds
-        most = len(state) + math.ceil(expected + 8 * math.sqrt(expected)) + 20
+        most = max(len(state), servers + 1) + math.ceil(expected + 8 * math.sqrt(expected)) + 20
         clock = arrival_rate + leaving_rate(most)
         step = min(seconds, 400 / clock) if clock > 0 else seconds
         seconds -= step
@@ -181,7 +181,7 @@ def run_queue(
                     [0.0, *now], [*now, 0.0], [*now[1:], 0.0, 0.0], entering, staying, ending, strict=False
                 )
             ]
-            while len(now) > 1 and now[-1] < 1e-16:
+            while now[-1] < 1e-16:
                 now.pop()
 
         waiting += sum((k - servers) * t for k, t in enumerate(spent) if k > servers)

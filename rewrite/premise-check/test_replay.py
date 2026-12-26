@@ -20,13 +20,13 @@ def finished(arrived: float, started: float, ended: float) -> Visit:
 
 def test_the_usual_time_work_takes_is_learned_per_hour_of_the_day() -> None:
     """The hour is the one a piece arrives in; the time is the work itself, without the wait before it."""
-    mornings = [9 * HOUR + day * 24 * HOUR + i for day in range(2) for i in range(FEW)]
+    mornings = [10 * HOUR - 40 + day * 24 * HOUR + i / FEW for day in range(2) for i in range(FEW // 2)]
     visits = [finished(t, t + 50, t + 250) for t in mornings]
     visits += [finished(20 * HOUR + i, 20 * HOUR + i + 50, 20 * HOUR + i + 130) for i in range(FEW)]
 
     habits = learn(visits, pause=10)
 
-    assert habits.service_time[9] == 210
+    assert habits.service_time[9] == pytest.approx(210)
     assert habits.service_time[20] == 90
 
 

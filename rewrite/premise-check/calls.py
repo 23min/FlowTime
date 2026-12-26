@@ -9,7 +9,7 @@ import sys
 import zipfile
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from judge import Judgement, judge, play, simple_guess, waiting
@@ -20,11 +20,11 @@ DAY = 86400
 SLICE = 300
 HALF_HOUR = 1800
 MONTHS = 100  # played out at random, for a perfect model's error
-# Both fit January best, learned on either half and tried on the other.
+# Both were set so that January's average waits come out right, learned on either half and tried on the other.
 SILENCE = 1200  # an agent silent for longer than this many seconds was on a break
 PAUSE = 10  # seconds an agent needs between two calls
 NEVER = "0:00:00"
-COLUMNS = ("date", "q_start", "q_exit", "outcome", "ser_start", "ser_exit", "server")
+COLUMNS = ("date", "vru_entry", "q_start", "q_exit", "outcome", "ser_start", "ser_exit", "server")
 
 
 class CallsError(Exception):
@@ -73,17 +73,18 @@ def read_month(path: Path) -> Month:
 def to_visit(call: dict[str, str]) -> Visit | str:
     """The call as a visit to the agents, or the reason it is not one."""
     queued = call["q_start"] != NEVER
+    entered = moment(call["date"], call["vru_entry"])  # the date is the day of this moment
     if call["outcome"] == "PHANTOM":
         return "phantom call"
     if call["outcome"] == "HANG":
         if not queued:
             return "hung up in the phone menu"
-        arrived = moment(call["date"], call["q_start"])
+        arrived = after(entered, moment(call["date"], call["q_start"]))
         return Visit("agents", arrived, None, after(arrived, moment(call["date"], call["q_exit"])), "left")
     if call["ser_start"] == NEVER and call["ser_exit"] == NEVER:
         return "answered, but no times recorded"
-    answered = moment(call["date"], call["ser_start"])
-    arrived = moment(call["date"], call["q_start"]) if queued else answered
+    answered = after(entered, moment(call["date"], call["ser_start"]))
+    arrived = after(entered, moment(call["date"], call["q_start"])) if queued else answered
     started = after(arrived, answered)
     ended = after(started, moment(call["date"], call["ser_exit"]))
     server = None if call["server"] == "NO_SERVER" else call["server"]
@@ -113,18 +114,8 @@ def days_in(visits: Iterable[Visit]) -> int:
 
 
 def part(visits: Iterable[Visit], first: int, last: int) -> list[Visit]:
-    """The visits that arrived from day `first` to day `last`, as a recording of its own."""
-    start, end = (first - 1) * DAY, last * DAY
-    return [
-        replace(
-            v,
-            arrived=v.arrived - start,
-            started=None if v.started is None else v.started - start,
-            ended=v.ended - start,
-        )
-        for v in visits
-        if start <= v.arrived < end
-    ]
+    """The visits that arrived from day `first` to day `last`."""
+    return [v for v in visits if first <= v.arrived // DAY + 1 <= last]
 
 
 def given(tuning: list[Visit], judged: list[Visit]) -> tuple[list[int], list[int], int, Habits]:
@@ -209,7 +200,11 @@ def show(tuning: list[Visit], judged: list[Visit]) -> None:
 
 def main(files: list[str]) -> None:
     """Judge the second month with habits from the first. One month alone is judged half by half."""
-    months = [read_month(Path(file)).visits for file in files]
+    months = []
+    for file in files:
+        month = read_month(Path(file))
+        months.append(month.visits)
+        print(f"{file}: not counted: {', '.join(f'{n} {why}' for why, n in month.left_out.items())}")
     if len(months) == 1:
         halves = [("days 1-16", part(months[0], 1, 16)), ("days 17-31", part(months[0], 17, 31))]
         pairs = [halves, halves[::-1]]

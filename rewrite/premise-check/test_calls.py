@@ -10,12 +10,13 @@ import random
 import re
 import zipfile
 from pathlib import Path
+from statistics import fmean
 
 import pytest
 
-from calls import MONTHS, SILENCE, CallsError, compare, given, main, on_duty, part, read_month
+from calls import MONTHS, PAUSE, SILENCE, CallsError, compare, given, main, on_duty, part, read_month
 from judge import play
-from replay import replay
+from replay import learn, replay
 from tables import Visit, slices
 
 JANUARY = Path(__file__).parent / "data" / "calls-1999-01.zip"
@@ -125,10 +126,10 @@ def test_an_answered_call_without_a_name_has_an_unknown_server(tmp_path: Path) -
 def test_a_call_that_runs_past_midnight_ends_the_next_day(tmp_path: Path) -> None:
     path = month(
         tmp_path,
-        call("AGENT", queue=("23:58:00", "23:59:40"), service=("23:59:39", "0:03:40"), server="BENSION"),
-        call("AGENT", queue=("23:59:00", "0:01:00"), service=("0:01:00", "0:02:00"), server="BENSION"),
-        call("HANG", queue=("23:59:00", "0:00:30")),
-        call("AGENT", service=("23:50:00", "0:00:00"), server="BENSION"),
+        call("AGENT", "990102", "23:57:00", ("23:58:00", "23:59:40"), ("23:59:39", "0:03:40")),
+        call("AGENT", "990102", "23:58:00", ("23:59:00", "0:01:00"), ("0:01:00", "0:02:00")),
+        call("HANG", "990102", "23:58:00", ("23:59:00", "0:00:30")),
+        call("AGENT", "990102", "23:49:00", service=("23:50:00", "0:00:00")),
     )
 
     assert [(v.arrived, v.started, v.ended) for v in read_month(path).visits] == [
@@ -136,6 +137,21 @@ def test_a_call_that_runs_past_midnight_ends_the_next_day(tmp_path: Path) -> Non
         (at(2, 23, 59), at(3, 0, 1), at(3, 0, 2)),
         (at(2, 23, 59), None, at(3, 0, 0, 30)),
         (at(2, 23, 50), at(2, 23, 50), at(3, 0, 0)),
+    ]
+
+
+def test_a_call_that_reaches_the_agents_after_midnight_arrives_the_next_day(tmp_path: Path) -> None:
+    path = month(
+        tmp_path,
+        call("AGENT", menu="23:59:57", queue=("0:00:05", "0:01:00"), service=("0:01:00", "0:02:00")),
+        call("AGENT", menu="23:59:48", service=("0:00:02", "0:02:00")),
+        call("HANG", menu="23:59:50", queue=("0:00:05", "0:00:30")),
+    )
+
+    assert [(v.arrived, v.started, v.ended) for v in read_month(path).visits] == [
+        (at(3, 0, 0, 5), at(3, 0, 1), at(3, 0, 2)),
+        (at(3, 0, 0, 2), at(3, 0, 0, 2), at(3, 0, 2)),
+        (at(3, 0, 0, 5), None, at(3, 0, 0, 30)),
     ]
 
 
@@ -200,6 +216,12 @@ def test_a_long_silence_is_a_break() -> None:
     assert on_duty(calls, seconds=600, count=5) == [1, 0, 0, 1, 0]
 
 
+def test_the_order_of_the_calls_makes_no_difference_to_who_is_on_duty() -> None:
+    calls = [answered(0, 100), answered(900, 1000), answered(2000, 2400)]
+
+    assert on_duty(calls[::-1], 300, 8) == on_duty(calls, 300, 8) == [1] * 8
+
+
 def test_calls_that_overlap_do_not_shorten_a_shift() -> None:
     assert on_duty([answered(0, 1200), answered(300, 400)], seconds=600, count=3) == [1, 1, 0]
 
@@ -236,15 +258,23 @@ def test_the_replay_does_not_see_the_waits_talks_and_hang_ups_of_the_judged_mont
     assert len(computed) == 24 * 12
 
 
-def test_a_part_of_a_month_starts_at_its_own_first_midnight() -> None:
-    before, first, last, after = (answered(t, t + 60) for t in (DAY - 1, DAY, 3 * DAY - 1, 3 * DAY))
-    gave_up = Visit("agents", 2 * DAY, None, 2 * DAY + 30, "left")
+def test_flowtime_is_told_the_judged_arrivals_and_agents_and_the_tuning_habits() -> None:
+    tuning = [answered(9 * 3600 + 60 * i, 9 * 3600 + 60 * i + 90, name) for i in range(100) for name in "AB"]
+    judged = [answered(3600, 5400), answered(3700, 3800, "ROTH"), Visit("agents", 5000, None, 5100, "left")]
 
-    assert part([before, first, gave_up, last, after], first=2, last=3) == [
-        answered(0, 60),
-        Visit("agents", DAY, None, DAY + 30, "left"),
-        answered(2 * DAY - 1, 2 * DAY + 59),
-    ]
+    arrived, servers, seconds, habits = given(tuning, judged)
+
+    assert seconds == 300
+    assert [i for i, n in enumerate(arrived) for _ in range(n)] == [12, 12, 16]
+    assert [i for i, n in enumerate(servers) if n] == [12, 13, 14, 15, 16, 17]
+    assert max(servers) == 1
+    assert habits == learn(tuning, PAUSE)
+
+
+def test_a_part_of_a_month_holds_the_calls_that_arrived_on_its_days() -> None:
+    before, first, last, after = (answered(t, t + 60) for t in (DAY - 1, DAY, 3 * DAY - 1, 3 * DAY))
+
+    assert part([before, first, last, after], first=2, last=3) == [first, last]
 
 
 def waited(arrived: float, wait: float) -> Visit:
@@ -285,11 +315,11 @@ def test_a_perfect_models_error_comes_from_many_different_random_months() -> Non
     wait, give_up = compare(tuning, judged)
 
     months = [play(*given(tuning, judged), random.Random(seed))[18 * 6 : 19 * 6] for seed in range(MONTHS)]
-    waits = [abs(wait.computed[18] - sum(row.waiting for row in month)) / 10 for month in months]
-    leavers = [abs(give_up.computed[18] - sum(row.left for row in month)) / 10 for month in months]
+    waits = [sum(row.waiting for row in month) for month in months]
+    leavers = [sum(row.left for row in month) for month in months]
     assert len(set(waits)) > MONTHS / 2
-    assert wait.judgement.perfect == pytest.approx(sum(waits) / MONTHS)
-    assert give_up.judgement.perfect == pytest.approx(sum(leavers) / MONTHS)
+    for one, values in ((wait, waits), (give_up, leavers)):
+        assert one.judgement.perfect == pytest.approx(fmean(abs(v - fmean(values)) for v in values) / 10)
 
 
 def month_of_calls(folder: Path, days: int) -> Path:
@@ -319,6 +349,27 @@ def test_two_months_are_judged_with_one_command(tmp_path: Path, capsys: pytest.C
     waits = re.search(r"seconds of waiting per call: real 4\.5, simple guess 5\.0, FlowTime \d", out)
     assert waits, out
     assert re.search(r"day  2 10:00 +5 calls +real +5\.0 +guess +5\.0 +FlowTime +\d", out), out
+    for unit, c in zip(
+        (1, 100), compare(read_month(january).visits, read_month(february).visits), strict=True
+    ):
+        j = c.judgement
+        assert (
+            f"simple guess {unit * j.guess:.2f}, a perfect model {unit * j.perfect:.2f}, "
+            f"halfway {unit * j.mark:.2f}, FlowTime {unit * j.flowtime:.2f}: {j.result}\n"
+            f"  half hours judged {len(j.largest)}, left out {j.left_out}"
+        ) in out
+
+
+def test_calls_and_half_hours_left_out_are_shown(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    january = month_of_calls(tmp_path / "jan", 1)
+    morning, afternoon = (call("AGENT", service=(f"{h}:00:00", f"{h}:01:00")) for h in (10, 15))
+    february = month(tmp_path, call("HANG"), call("HANG"), morning, afternoon)
+
+    main([str(january), str(february)])
+
+    out = capsys.readouterr().out
+    assert f"{february}: not counted: 2 hung up in the phone menu" in out
+    assert "half hours judged 1, left out 1" in out  # January has no calls at three
 
 
 def test_one_month_is_judged_half_by_half(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -329,3 +380,4 @@ def test_one_month_is_judged_half_by_half(tmp_path: Path, capsys: pytest.Capture
     out = capsys.readouterr().out
     assert "Habits from days 1-16, judged on days 17-31: 10 calls" in out
     assert "Habits from days 17-31, judged on days 1-16: 80 calls" in out
+    assert re.search(r"day 18 10:00 +5 calls", out), out
