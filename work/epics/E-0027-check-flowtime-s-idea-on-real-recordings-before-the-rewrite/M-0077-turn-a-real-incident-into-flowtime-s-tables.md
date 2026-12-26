@@ -8,6 +8,7 @@ acs:
     - id: AC-1
       title: Each place's slices hold the work its own records show
       status: open
+      tdd_phase: red
     - id: AC-2
       title: The links say who called whom, how often, and how long the caller waited
       status: open
