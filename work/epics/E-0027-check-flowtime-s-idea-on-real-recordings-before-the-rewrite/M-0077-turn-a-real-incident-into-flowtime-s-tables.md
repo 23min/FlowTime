@@ -33,9 +33,15 @@ Turn one real incident into FlowTime's input tables: how much work each place go
 
 ### AC-1 — Each place's slices hold the work its own records show
 
+For every place that keeps records of its own, the table has one row per slice, with what arrived, finished and was still inside, the time inside and the part of it spent on calls. **Pass criterion**: over the recording, each place's arrivals are exactly its records of work. **Edge cases**: health checks and the tracing tool's own messages are not work; the shop's front end doesn't record whether a page failed, so its `failed` is empty; work that runs past the end of the recording stays inside. **Code references**: `rewrite/premise-check/shop.py`; `rewrite/premise-check/test_shop.py`; `rewrite/premise-check/tables.py`; `rewrite/premise-check/test_tables.py`.
+
 ### AC-2 — The links say who called whom, how often, and how long the caller waited
 
+One row per pair of places and slice, with the calls made and their time as the caller sees it. **Pass criterion**: over the recording, the calls to a place that keeps records agree with its arrivals, and a difference is printed. **Edge cases**: a place without records of its own (the cart, the ads, shipping) has links and no slices; a call that belongs to no recorded piece of work still counts on its link. **Code references**: `rewrite/premise-check/shop.py`; `rewrite/premise-check/test_shop.py`; `rewrite/premise-check/tables.py`; `rewrite/premise-check/test_tables.py`.
+
 ### AC-3 — The tables alone show where the incident loses its time
+
+For each place and slice, the time its callers wait per call is set against the time a call spends inside it. What is left is lost on the way there and back. **Pass criterion**: read back from the two saved tables, the product catalogue's callers lose about 200 ms a call after the fault and a few ms before it, and no other place loses more than before. **Edge cases**: a place without records of its own has an unknown loss, not zero; a slice without calls has none. **Code references**: `rewrite/premise-check/tables.py`; `rewrite/premise-check/test_tables.py`; `rewrite/premise-check/shop.py`; `rewrite/premise-check/test_shop.py`.
 
 ## Constraints
 
