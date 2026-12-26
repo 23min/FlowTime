@@ -1,7 +1,7 @@
 ---
 id: M-0078
 title: Show the incident on one page
-status: draft
+status: in_progress
 parent: E-0027
 depends_on:
     - M-0077
