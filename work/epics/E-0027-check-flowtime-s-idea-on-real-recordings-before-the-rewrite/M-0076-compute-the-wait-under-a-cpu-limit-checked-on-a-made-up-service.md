@@ -10,7 +10,7 @@ acs:
     - id: AC-1
       title: The made-up service hands out CPU time the way Linux does
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-2
       title: The computed wait matches at steady load
       status: open
