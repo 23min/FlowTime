@@ -14,7 +14,7 @@ acs:
     - id: AC-2
       title: Moving through time changes every number and chart on the page
       status: open
-      tdd_phase: green
+      tdd_phase: done
     - id: AC-3
       title: The place where callers lose time stands out while the fault lasts
       status: open
