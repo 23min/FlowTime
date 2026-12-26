@@ -45,6 +45,7 @@ Find out, before the new repository or any Rust exists, whether FlowTime's way o
 | Question | Blocking? | Resolution path |
 |---|---|---|
 | How to compute the wait under a CPU limit | yes, for the lab's replay | the made-up service's milestone |
+| Whether FlowTime should take the number of arrivals as uncertain, although it is told it | yes, for the lab's replay | settled when M-0074 is rewritten |
 | When the lab records a run under load, with traces | yes, for the lab's milestones | openshift-lab |
 
 ## Risks
@@ -52,7 +53,7 @@ Find out, before the new repository or any Rust exists, whether FlowTime's way o
 | Risk | Impact | Mitigation |
 |---|---|---|
 | The made-up service leaves out something that matters in the real one | med | the lab's replay is the test that decides; its largest differences are listed with the verdict |
-| The decision rests on one real system | med | February's calls and the online shop's fault remain as later tests |
+| The decision rests on one real system | med | the rewrite's later steps test it on incidents and on a setup never run |
 
 ## Milestones
 
