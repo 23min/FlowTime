@@ -1,6 +1,6 @@
 # FlowTime's input tables
 
-**Status:** Proposed. The rows below are real; nothing reads these tables yet.
+**Status:** Proposed. The rows below are real; the premise check's Python is the only code that reads these tables.
 
 FlowTime starts at files that someone has already saved. How they were fetched is outside FlowTime. One small translator per source turns the files into the tables below, and everything after that reads only these tables. They contain no product, metric or label names, so a call centre and a cluster of services look the same.
 

@@ -41,7 +41,7 @@ Scripts and model files behind numbers the specs and pages cite. They run with N
 | Closed-form property | `evidence/measurements/closed-form/spike-property.js`; `spike-property-broken.js` is the same generator against a model with the queue carry removed, which the property must catch | `node spike-property.js <work-dir>` |
 | Simulation, spike model; simulation, steady load; Figures 4 and 5 | `evidence/measurements/simulation/fluid-limit.js` writes `fluid-limit.json`; `charts.js` draws the two figures from it with `svg-style.txt` | `node fluid-limit.js fluid-limit.json`, then `node charts.js fluid-limit.json svg-style.txt <svg-dir> <inline-dir>` |
 | Simulation, two services in series | `evidence/measurements/tandem/run.js` | `node run.js <work-dir>` |
-| A bank's phone calls | `premise-check/calls.py`; by load, `evidence/measurements/call-centre/by_load.py`. The calls are not committed (`input-tables.md`, Sources) | from `premise-check/`, `uv run calls.py CALLS_ZIP`, and `uv run ../evidence/measurements/call-centre/by_load.py CALLS_ZIP` |
+| A bank's phone calls | `premise-check/calls.py`; by load and by setting, `evidence/measurements/call-centre/by_load.py` and `settings.py`. The calls are not committed (`input-tables.md`, Sources) | from `premise-check/`, `uv run calls.py CALLS_ZIP`, and `uv run ../evidence/measurements/call-centre/by_load.py CALLS_ZIP`; `settings.py` the same way |
 | Four ways to write the same queue | `evidence/measurements/queue-forms/*.yaml` | each file through `flowtime run` and `flowtime-engine eval` |
 | Where each engine reads its own form | `evidence/measurements/engine-agreement/*.yaml` | the same |
 
