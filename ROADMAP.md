@@ -220,14 +220,16 @@ Bring FlowTime's static-analysis and test-discipline posture up to current best 
 | M-0071 | Tier 2: Property snapshot mutation and architecture testing | draft |
 | M-0072 | Tier 3: Fuzzing coverage floor and supply chain scan | draft |
 
-## E-0027 — Check the rewrite's premise by replaying one lab run (proposed)
+## E-0027 — Check FlowTime's idea on real recordings before the rewrite (active)
 
 ### Goal
 
-Find out, before the new repository or any Rust exists, whether a flow model explains a real run of openshift-lab: replay one ramp the lab ran with the premise check's Python program, and record a verdict against criteria fixed before the replay runs. A pass starts the rewrite's Stage B; a miss stops the plan for a rethink.
+Find out, before the new repository or any Rust exists, whether FlowTime's way of modelling explains what real systems did. A small Python program is checked against a made-up service whose every setting is known, and then replays a recording of openshift-lab, judged against a mark fixed beforehand. If the lab's replay passes, the rewrite's Stage B starts; a miss stops the plan for a rethink.
 
 | Milestone | Title | Status |
 |---|---|---|
-| M-0073 | Read a lab run's folder into the replay's inputs | draft |
+| M-0073 | Read a lab run's folder into the replay's inputs | in_progress |
 | M-0074 | Replay the lab's ramp and record the premise check's verdict | draft |
+| M-0075 | Replay a bank's phone calls and judge the result | done |
+| M-0076 | Compute the wait under a CPU limit, checked on a made-up service | draft |
 
