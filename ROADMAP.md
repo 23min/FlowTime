@@ -232,6 +232,6 @@ Show, before the new repository or any Rust exists, what happened in a real inci
 | M-0074 | Replay the lab's ramp and record the premise check's verdict | draft |
 | M-0075 | Replay a bank's phone calls and judge the result | done |
 | M-0076 | Compute the wait under a CPU limit, checked on a made-up service | in_progress |
-| M-0077 | Turn a real incident into FlowTime's tables | draft |
+| M-0077 | Turn a real incident into FlowTime's tables | done |
 | M-0078 | Show the incident on one page | draft |
 
