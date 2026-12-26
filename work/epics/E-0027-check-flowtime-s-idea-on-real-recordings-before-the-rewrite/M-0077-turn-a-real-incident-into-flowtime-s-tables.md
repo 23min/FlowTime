@@ -4,6 +4,16 @@ title: Turn a real incident into FlowTime's tables
 status: draft
 parent: E-0027
 tdd: required
+acs:
+    - id: AC-1
+      title: Each place's slices hold the work its own records show
+      status: open
+    - id: AC-2
+      title: The links say who called whom, how often, and how long the caller waited
+      status: open
+    - id: AC-3
+      title: The tables alone show where the incident loses its time
+      status: open
 ---
 ## Goal
 
@@ -20,6 +30,12 @@ Turn one real incident into FlowTime's input tables: how much work each place go
 - **What the traces show** (2026-12-26, a scratch script over the case's `traces.parquet`). The average page goes from 74 to 1,012 ms, and pages in progress at once from 1.1 to 11.7. The catalogue's own time per call stays at about 0.02 ms, while its callers see it go from about 3 to 203 ms. No two calls made by the same piece of work overlap.
 
 ## Acceptance criteria
+
+### AC-1 — Each place's slices hold the work its own records show
+
+### AC-2 — The links say who called whom, how often, and how long the caller waited
+
+### AC-3 — The tables alone show where the incident loses its time
 
 ## Constraints
 
