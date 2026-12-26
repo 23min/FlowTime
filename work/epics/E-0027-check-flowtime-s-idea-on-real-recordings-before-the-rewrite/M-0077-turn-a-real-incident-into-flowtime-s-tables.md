@@ -1,7 +1,7 @@
 ---
 id: M-0077
 title: Turn a real incident into FlowTime's tables
-status: draft
+status: in_progress
 parent: E-0027
 tdd: required
 acs:
