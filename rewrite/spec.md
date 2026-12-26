@@ -1,13 +1,13 @@
 # FlowTime Seeded Rewrite
 
 **Status:** Decided direction, being specified. Nothing described here is built, and the new repository does not exist yet.
-**Date:** 2026-10-17, revised 2026-10-18, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-23 and 2026-12-25
+**Date:** 2026-10-17, revised 2026-10-18, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-23, 2026-12-25 and 2026-12-26
 
 FlowTime restarts in a new repository, seeded with the parts of today's Rust engine that work and checked against a new oracle built from the concept spec and from queueing theory. The C# engine, both .NET services, the Blazor UI and the existing planning prose stay behind in this repository, which is archived read-only.
 
 ## Decisions
 
-Decisions 1 to 14 were made on 2026-10-17, decisions 15 and 16 on 2026-10-18; decision 2 was revised on 2026-12-13, and decisions 2 and 4 on 2026-12-14.
+Decisions 1 to 14 were made on 2026-10-17, decisions 15 and 16 on 2026-10-18; decision 2 was revised on 2026-12-13, decisions 2 and 4 on 2026-12-14, and decision 16 on 2026-12-26.
 
 | # | Question | Decision |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ Decisions 1 to 14 were made on 2026-10-17, decisions 15 and 16 on 2026-10-18; de
 | 13 | Randomness below capacity | Variability is part of the model language; per-bin waiting estimates from standard formulas first, built so that tracking each queue's spread can follow |
 | 14 | What describes a service | Its servers and its service time per request type; its capacity follows from them, and a request's time at the service is its service time plus its wait |
 | 15 | How ambitious the core is | Shaped from the start for components that carry state and mechanisms; built one concept at a time, the service first, and each further mechanism added when an incident needs it |
-| 16 | What comes first | A slice that ingests telemetry from openshift-lab and from a simulation of it, replays it with a derived model and shows it on one page; templates and the full UI follow later (Order of work) |
+| 16 | What comes first | What happened in a real incident, shown on one page from its recording, without a model; then a model derived from telemetry that explains what happened; then predictions, only where that evidence reaches. Templates and the full UI follow later (Order of work) |
 
 ## Why a seeded restart
 
@@ -348,20 +348,21 @@ The design rests on the claims below. Some are settled by measurement; the other
 | Held workers, timeouts, retries and wasted work can be computed step by step | A toy model only (`evidence/toy/` and the Census Engine page), which also shows that the step has to be short enough for a timeout to be expressed and for forward-only stepping to settle | C1 to C3, against the lab and its simulation |
 | The wait under a CPU limit follows from the load, the limit and the work per request | Not measured; A2's first formula overstates it several times over | A2, against a made-up service |
 | A model derived from a run's telemetry explains the run | Partly, on a bank's phone calls: waits and give-ups grow with load, but the computed waits are too short below the agents' capacity and too long beyond it (Measurements) | A3, the premise check (a replay of the lab on a recording nobody has opened, against a mark fixed first); B4 (a derived replay); B6 (a prediction for a setup never run) |
+| Following the work shows where an incident loses its time, without a model | Not measured on FlowTime's tables | A1, on an online shop's incident |
 | The approach carries beyond one small synchronous system | Not measured; B3's paper systems check only that the state layout fits | D and E |
 | Tracking each queue's spread gives usable approximate percentiles | Not measured | Once decision 13's spread tracking exists, judged by the simulation suite (telemetry-analysis F4) |
 | A day at steps of a second or less, for dozens of components, runs fast enough | Not measured | When a need arises (Future directions) |
 
 ## Order of work
 
-Usefulness is checked early. The first slice ingests telemetry, replays it with a model derived from it, and shows the result on one page, before templates or a full UI exist. Two sources of telemetry go through the same code: openshift-lab (`github.com/23min/openshift-lab`, private), a small real system that runs load tests and emits metrics and OpenTelemetry traces, and a simulation of it whose true parameters are known. Each step ends on a check a machine can run, and the oracle for each concept exists before its Rust does.
+Show, then explain, then predict. The first result is a page that shows what happened in a real incident by counting the work that flowed, which needs no model and is useful by itself (A1). Next comes a model derived from telemetry that replays what happened, before templates or a full UI exist. Where it disagrees with the recording is its most useful result, because that shows what to look at next. For the model, two sources of telemetry go through the same code: openshift-lab (`github.com/23min/openshift-lab`, private), a small real system that runs load tests and emits metrics and OpenTelemetry traces, and a simulation of it whose true parameters are known. Each step ends on a check a machine can run, and the oracle for each concept exists before its Rust does.
 
-### Stage A: the premise check
+### Stage A: an incident shown, then the premise check
 
-Needs no new repository. It answers the question the rest of the plan rests on, decision 16's premise: does a flow model explain what a real system did? It is the smallest piece of work that answers it, and each part is reused in Stage B. Its code lives in `rewrite/premise-check/` and moves with `rewrite/` at B0.
+Needs no new repository. A1 shows what happened in a real incident. A2 and A3 ask the question the model rests on: does a flow model explain what a real system did? Each part is reused in Stage B. Its code lives in `rewrite/premise-check/` and moves with `rewrite/` at B0.
 
-1. **A1 Real data from three sources.** A bank's call centre, one failure from RCAEval and openshift-lab, each translated into the input tables. None is asked to change what it records.
-   *Done when* `input-tables.md` shows rows from all three, the lab's from a recording made under load.
+1. **A1 An incident, shown from its recording.** RCAEval's recording of an online shop whose product catalogue was delayed on purpose is translated into the input tables, and one page shows the shop's services, the work that flows between them and where the time goes, from the tables alone. No model is involved. The tables fit any source: `input-tables.md` shows them filled from a bank's call centre, the same shop and openshift-lab, none of which is asked to change what it records.
+   *Done when* the page points at the place where callers lose their time while the fault lasts, and at none before it.
 2. **A2 The service, in Python.** A small program, standard library only, that computes services step by step: servers, which for a service limited by a CPU share is that share (rule 7), service time and variability (decisions 13 and 14), each queue's wait from the standard formulas, synchronous calls in order (rule 8), and people who give up waiting. The closed forms and laws it uses are checked by pytest tests, the laws as Hypothesis properties.
 
    The wait under a CPU limit is checked against a made-up service: a simulation in which the arrivals, the work per request and the limit are all chosen, so the right answer is known. It hands out CPU time the way Linux does, as an allowance for every tenth of a second, and stops the service once the allowance is used up. A2 computes the wait from the load, the limit and the work per request, with no constant fitted to the simulation's results.
@@ -377,19 +378,19 @@ Needs no new repository. It answers the question the rest of the plan rests on, 
    - **Slices near the limit.** Between 90% and 110% of the limit a small error in the load changes the wait many times over, so these slices are listed and not judged.
 
    The real and the computed values are listed side by side, largest difference first.
-   *Done when* the result is recorded against the mark. A miss stops the plan for a rethink before the new repository or any Rust exists; Stage B starts when it passes.
+   *Done when* the result is recorded against the mark, with its largest differences. A miss is a finding: it says what the model lacks or what the recording doesn't tell, and B3, where the model starts in the new repository, takes it up first.
 
    **A bank's call centre, tried first, is not a pass.** On the calls of January 1999, the wait missed the mark in both halves of the month, for all 25 combinations tried of two settings that had to be chosen; the share of callers who give up passed it for about half of them (Measurements). The computed waits grow with load, as the real ones do, but are too short below the agents' capacity and too long beyond it. The recording doesn't say how many agents were on duty, so that had to be estimated from their calls, and a miss can't be traced to the model or to the estimate. The calls of February 1999 stay unopened. With the agents still unknown they can't settle the question either, but they can show whether a later version comes closer.
 
 ### Stage B: the first useful slice
 
-Needs the new repository.
+Needs the new repository. B1 and B2 need no model and follow A1; B3 waits for A3's result.
 
 1. **B0 New repository, gate first.** Starts once aiwf ships the fewer-planning-commits path that its E-0100 models (decision 2). Generate the devcontainer with devcontainer-kit (answers below), create the Cargo workspace, run `aiwf init`, install the CUE recipe, and set up the gate (decision 4), with the oracle under its guarded paths. Move `rewrite/` in, and copy the formula layer: evaluator, plan and expression parser. Tag this repository, point its README and GitHub description to `flowtime2`, and archive it read-only under its name `FlowTime`, so no link to it breaks, keeping it runnable for second opinions.
    *Done when* a failing test, a fixture the schema wrongly accepts, and a builder change to an oracle path each fail the pull request.
 2. **B1 Ingest and flow accounting.** Take a bundle to gold through the three layers: one reader per file format, with Prometheus's and Elasticsearch's answers first, and one translator per source, with A1's three first. A3's Python translators check these from the oracle side. Balance each place's flow on gold, with no model (telemetry-analysis F1's adapters, F7, F2's first half).
    *Done when* its gold from each source passes the gold contract and matches A3's to rounding, the lab's links equal its call path (rule 8), and every imbalance is listed and explained.
-3. **B2 Page, telemetry only.** One HTML page that draws the gold B1 writes: the topology from the data, a time scrubber and per-hop charts, in SVG, with no framework and no server.
+3. **B2 Page, telemetry only.** A1's page, grown to any bundle: one HTML page that draws the gold B1 writes: the topology from the data, a time scrubber and per-hop charts, in SVG, with no framework and no server.
    *Done when* a browser test opens a bundle's output and scrubbing moves every view.
 4. **B3 The service: oracle, then engine.** First the oracle, seeded from A2's program: the concept spec for a service (decisions 13 and 14, rule 8) with its closed forms, laws and 3 to 5 worked examples as oracle files, and the reference evaluator. One discrete-event simulation, configured as one service, as two in series, and as the lab: its services, CPU limits, thread pools and calls in order, and k6 with its cap on virtual users and its request timeout. As the lab it writes input tables and records its true parameters. The C# engine is consulted as a second opinion, and each disagreement is settled in the concept spec. Two systems the lab doesn't have are written in the model language on paper, a message queue between two services and a database connection held through a transaction, to check that the state layout leaves room for queues and held resources. Then the Rust, with each service's state shaped for counts by stage and age so that mechanisms can be added later.
    *Done when* the reference evaluator passes every closed-form property; the simulation as the lab matches the lab's per-hop latencies at its lowest load within 25%, or within 1 ms where the lab's mean is under 4 ms; both paper systems are written, with any change they force recorded in the concept spec; and every closed-form property, law and worked example passes in Rust, the engine agrees with the reference evaluator, and the simulation suite states the concept's accuracy between 70% and 95% load.
@@ -454,7 +455,7 @@ Generated by devcontainer-kit.
 | A spec that is complete and wrong | Code and spec agree, and both are wrong | Closed forms derived independently of any evaluator; laws; validation against simulation, and later real telemetry |
 | The builder grades its own work | Tests written to pass, as with the parity test that skipped what it couldn't compare | Oracle files the builder never edits; each new test seen failing first; planted bugs in `check --full` |
 | Prose regrows | Plans and docs outnumber code and drift from it | Docs are the specs plus one architecture page; plans live only as aiwf entities |
-| A long stretch with nothing to show | Usefulness is untested until late | The premise check at A3, a page on real telemetry at B2, a derived replay at B4 and a checked prediction at B6 |
+| A long stretch with nothing to show | Usefulness is untested until late | A real incident on a page at A1, the premise check at A3, any recording on that page at B2, a derived replay at B4 and a checked prediction at B6 |
 | The simulation shares a mistake with the spec | The lab simulation and FlowTime agree, and both are wrong | The simulation is written from the lab's code and checked against the lab's baseline before use; the lab itself is the final check |
 | One kind of system | openshift-lab is synchronous, with one request type on one path, so message queues (decision 6), routers (decision 7), fan-out and asynchronous hand-offs meet no real telemetry until D or E | The simulation suite checks them meanwhile; B3's paper systems check that the state layout fits them; D adds them to the lab one at a time |
 | A noisy lab | Runs differ because CRC shares one iMac with k6 and everything else | Repeated runs; residuals read against the spread between runs |
