@@ -13,13 +13,15 @@ LAB_RUN_FOLDER       runs/loadtest-20261223T143312Z from openshift-lab, recorded
 
 import json
 import sys
-from collections import defaultdict
+from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).parents[3] / "premise-check"))
 from calls import DAY, read_month  # noqa: E402
+from shop import read  # noqa: E402
 from tables import Visit, slices  # noqa: E402
 
 COLUMNS = (
@@ -61,41 +63,9 @@ def rcaeval(folder: str) -> None:
     Health checks and the tracing tool's own messages are not work and are left out.
     """
     injected = int((Path(folder) / "inject_time.txt").read_text())
-    columns = [
-        "traceID",
-        "spanID",
-        "parentSpanID",
-        "serviceName",
-        "operationName",
-        "startTime",
-        "duration",
-        "statusCode",
-    ]
-    spans = pq.read_table(Path(folder) / "traces.parquet", columns=columns).to_pylist()
-    arriving, links, on_calls = defaultdict(list), defaultdict(lambda: [0, 0.0]), defaultdict(float)
-    for s in spans:
-        to = s["operationName"].strip("/").split("/")[0].split(".")[-1].lower()
-        if to in ("health", "traceservice"):
-            continue
-        if to == s["serviceName"]:
-            arriving[to].append(s)
-            continue
-        on_calls[(s["traceID"], s["parentSpanID"])] += s["duration"] / 1e6
-        link = links[(int((s["startTime"] / 1e6 - injected) // 60), s["serviceName"], to)]
-        link[0] += 1
-        link[1] += s["duration"] / 1e6
+    recording = read(Path(folder))
     place = "checkoutservice"
-    visits = [
-        Visit(
-            place,
-            s["startTime"] / 1e6,
-            None,
-            (s["startTime"] + s["duration"]) / 1e6,
-            "failed" if s["statusCode"] else "finished",
-            on_calls=on_calls[(s["traceID"], s["spanID"])],
-        )
-        for s in arriving[place]
-    ]
+    visits = [visit for visit in recording.visits if visit.place == place]
     table = rows(visits, injected - 120, 60, 5, lambda a: f"{round((a - injected) / 60):+d} min")
     names = [
         n.removesuffix("_workload")
@@ -110,17 +80,20 @@ def rcaeval(folder: str) -> None:
     show(
         "RCAEval, who asked whom in the minute after the fault",
         [
-            {"from": a, "to": b, "passed": n, "time": spent}
-            for (minute, a, b), (n, spent) in sorted(links.items())
-            if minute == 0 and place in (a, b)
+            {"from": a, "to": b, **vars(link[0])}
+            for (a, b), link in sorted(replace(recording, start=injected).links(60).items())
+            if place in (a, b)
         ],
-        ["from", "to", "passed", "time"],
+        ["from", "to", "passed", "answered", "time"],
     )
+    arrived = Counter(visit.place for visit in recording.visits)
     minutes = (metrics[-1]["time"] - metrics[0]["time"]) / 60
     print("\nPer minute over the recording: arrivals in the traces, and by the system's own counter")
     for name in names:
         rates = [m[f"{name}_workload"] for m in metrics if m[f"{name}_workload"] is not None]
-        print(f"  {name:24}{len(arriving[name]) / minutes:8.1f}{60 * sum(rates) / len(rates):8.1f}")
+        place = "frontendservice" if name == "frontend" else name
+        seen = f"{arrived[place] / minutes:.1f}" if place in arrived else "unknown"
+        print(f"  {name:24}{seen:>8}{60 * sum(rates) / len(rates):8.1f}")
 
 
 def lab(folder: str) -> None:

@@ -49,7 +49,7 @@ For each place the page shows the time callers wait and the time the work spends
 
 ### AC-4 — Unknown values look unknown, not like zero
 
-An empty cell in the tables is shown as unknown. **Pass criterion**: a browser test finds the cart's own time shown as unknown, and a value of 0 shown as 0. **Edge cases**: a whole column that is unknown. **Code references**: the page and its browser test, under `rewrite/`.
+An empty cell in the tables is shown as unknown. **Pass criterion**: a browser test finds the cart's own time shown as unknown, and a value of 0 shown as 0. **Edge cases**: a whole column that is unknown, or missing from the file; `load` then gives `None` where the types promise a number, so the type checker doesn't warn about it. **Code references**: the page and its browser test, under `rewrite/`.
 
 ## Constraints
 
