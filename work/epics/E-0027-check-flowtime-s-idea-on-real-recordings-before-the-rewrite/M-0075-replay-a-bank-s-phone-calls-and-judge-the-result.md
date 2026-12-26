@@ -20,7 +20,7 @@ acs:
     - id: AC-4
       title: The judge applies the pass mark
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-5
       title: February is replayed once and the result recorded
       status: open
