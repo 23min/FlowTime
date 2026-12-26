@@ -21,7 +21,7 @@ acs:
       tdd_phase: done
     - id: AC-4
       title: Unknown values look unknown, not like zero
-      status: open
+      status: met
       tdd_phase: done
 ---
 ## Goal
