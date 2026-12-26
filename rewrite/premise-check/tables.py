@@ -3,9 +3,14 @@
 Times are seconds from a moment the source chooses. None means the source does not say; 0 means none.
 """
 
+import csv
+import json
 import math
+from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass, fields
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Literal
 
 
@@ -17,7 +22,7 @@ class Visit:
     arrived: float
     started: float | None
     ended: float
-    outcome: Literal["finished", "failed", "left"]
+    outcome: Literal["finished", "failed", "left"] | None  # None: it ended, and how is unknown
     server: str | None = None
     on_calls: float | None = None
 
@@ -30,7 +35,7 @@ class Slice:
     seconds: float
     arrived: int = 0
     finished: int = 0
-    failed: int = 0
+    failed: int | None = 0
     left: int = 0
     inside: int = 0
     time_inside: float = 0
@@ -40,7 +45,7 @@ class Slice:
     servers: int | None = 0
 
 
-def add(total: float | None, part: float | None) -> float | None:
+def add[T: (int, float)](total: T | None, part: T | None) -> T | None:
     """A total is unknown as soon as one of its parts is."""
     return None if total is None or part is None else total + part
 
@@ -70,7 +75,7 @@ def slices(visits: Iterable[Visit], start: float, seconds: float, count: int) ->
         for i in between(ending, ending + 1):
             row = table[i]
             row.finished += 1
-            row.failed += v.outcome == "failed"
+            row.failed = add(row.failed, None if v.outcome is None else v.outcome == "failed")
             row.time_inside += v.ended - v.arrived
             row.time_waiting = add(row.time_waiting, None if v.started is None else v.started - v.arrived)
             row.time_calls = add(row.time_calls, v.on_calls)
@@ -88,3 +93,124 @@ def slices(visits: Iterable[Visit], start: float, seconds: float, count: int) ->
     for row, servers in zip(table, busy, strict=True):
         row.servers = len(servers) if named else None
     return table
+
+
+@dataclass(frozen=True)
+class Call:
+    """One place asking another for work: when it asked, and for how long it waited for the answer."""
+
+    sender: str
+    receiver: str
+    made: float
+    seconds: float
+
+
+@dataclass
+class Link:
+    """What one place passed to another in one slice of time; a call counts where it was made."""
+
+    start: float
+    seconds: float
+    passed: int = 0
+    time: float = 0
+
+
+@dataclass(frozen=True)
+class Recording:
+    """What a source recorded between two moments, before it is counted per slice."""
+
+    visits: list[Visit]
+    calls: list[Call]
+    start: float
+    end: float
+
+    def places(self, seconds: float) -> dict[str, list[Slice]]:
+        """Each place's slices, as many as fit in the recording."""
+        by_place = defaultdict(list)
+        for visit in self.visits:
+            by_place[visit.place].append(visit)
+        return {
+            place: slices(visits, self.start, seconds, self.whole(seconds))
+            for place, visits in by_place.items()
+        }
+
+    def links(self, seconds: float) -> dict[tuple[str, str], list[Link]]:
+        """What each place passed to each other place, in the same slices."""
+        count = self.whole(seconds)
+        table: dict[tuple[str, str], list[Link]] = defaultdict(
+            lambda: [Link(self.start + i * seconds, seconds) for i in range(count)]
+        )
+        for call in self.calls:
+            i = math.floor((call.made - self.start) / seconds)
+            if 0 <= i < count:
+                row = table[call.sender, call.receiver][i]
+                row.passed += 1
+                row.time += call.seconds
+        return dict(table)
+
+    def whole(self, seconds: float) -> int:
+        return int((self.end - self.start) // seconds)
+
+
+type Places = dict[str, list[Slice]]
+type Links = dict[tuple[str, str], list[Link]]
+
+
+def save(recording: Recording, seconds: float, folder: Path) -> None:
+    """Write slices.csv and links.csv. The recording's times are seconds since 1970, in UTC."""
+
+    def write(
+        name: str, keys: tuple[str, ...], row_type: type[Slice] | type[Link], rows: Iterable[tuple]
+    ) -> None:
+        with (folder / name).open("w", newline="") as file:
+            table = csv.writer(file, lineterminator="\n")
+            table.writerow([*keys, *(field.name for field in fields(row_type))])
+            for key, row in rows:
+                start, *values = astuple(row)
+                moment = datetime.fromtimestamp(start, UTC).isoformat().replace("+00:00", "Z")
+                table.writerow([*key, moment, *(v if v is None else round(v, 6) for v in values)])
+
+    folder.mkdir(parents=True, exist_ok=True)
+    places, links = recording.places(seconds), recording.links(seconds)
+    write(
+        "slices.csv", ("place",), Slice, (((place,), row) for place, rows in places.items() for row in rows)
+    )
+    write("links.csv", ("from", "to"), Link, ((pair, row) for pair, rows in links.items() for row in rows))
+
+
+def load(folder: Path) -> tuple[Places, Links]:
+    """Read back what `save` wrote."""
+
+    def read(name: str) -> list[list[str]]:
+        with (folder / name).open(newline="") as file:
+            return list(csv.reader(file))[1:]
+
+    def numbers(start: str, *values: str) -> list:
+        return [datetime.fromisoformat(start).timestamp(), *(json.loads(v) if v else None for v in values)]
+
+    places: Places = defaultdict(list)
+    for place, *row in read("slices.csv"):
+        places[place].append(Slice(*numbers(*row)))
+    links: Links = defaultdict(list)
+    for sender, receiver, *row in read("links.csv"):
+        links[sender, receiver].append(Link(*numbers(*row)))
+    return dict(places), dict(links)
+
+
+def lost_per_call(places: Places, links: Links) -> dict[str, list[float | None]]:
+    """For each place that is called, slice by slice: how much longer its callers wait for a call than its
+    work takes. That time goes by on the way there and back, or before the place notices the call."""
+    calling: dict[str, list[list[Link]]] = defaultdict(list)
+    for (_, receiver), rows in links.items():
+        calling[receiver].append(rows)
+    lost: dict[str, list[float | None]] = {}
+    for receiver, callers in calling.items():
+        waits = [
+            (sum(link.passed for link in now), sum(link.time for link in now))
+            for now in zip(*callers, strict=True)
+        ]
+        lost[receiver] = [
+            waited / calls - row.time_inside / row.finished if row and calls and row.finished else None
+            for (calls, waited), row in zip(waits, places.get(receiver, [None] * len(waits)), strict=True)
+        ]
+    return lost
