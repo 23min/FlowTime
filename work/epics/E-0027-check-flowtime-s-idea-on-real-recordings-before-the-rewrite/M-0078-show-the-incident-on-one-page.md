@@ -6,6 +6,19 @@ parent: E-0027
 depends_on:
     - M-0077
 tdd: required
+acs:
+    - id: AC-1
+      title: The page draws the places and the work between them from the tables alone
+      status: open
+    - id: AC-2
+      title: Moving through time changes every number and chart on the page
+      status: open
+    - id: AC-3
+      title: The place where callers lose time stands out while the fault lasts
+      status: open
+    - id: AC-4
+      title: Unknown values look unknown, not like zero
+      status: open
 ---
 ## Goal
 
@@ -21,6 +34,14 @@ Show the incident on one page that someone who doesn't know the shop can read: t
 - `rewrite/spec.md`, step B2, describes the same page for the new repository; this one is its first version.
 
 ## Acceptance criteria
+
+### AC-1 — The page draws the places and the work between them from the tables alone
+
+### AC-2 — Moving through time changes every number and chart on the page
+
+### AC-3 — The place where callers lose time stands out while the fault lasts
+
+### AC-4 — Unknown values look unknown, not like zero
 
 ## Constraints
 
