@@ -22,7 +22,7 @@ acs:
 ---
 ## Goal
 
-Show a whole recording in one picture on the page: a row for each place, a cell for each slice, and a colour that says how much of the extra time that place caused. Someone who opens the page sees where and when it went wrong before touching the slider. No model is involved.
+Show a whole recording in one picture on the page: a row for each place, a cell for each slice, and a colour that says how much of the extra time went by at that place. Someone who opens the page sees where and when it went wrong before touching the slider. No model is involved.
 
 ## Closes
 
