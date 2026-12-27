@@ -15,7 +15,7 @@ acs:
       title: What the metrics and the traces both count is compared
       status: open
     - id: AC-4
-      title: The first step gives each service's own time, mean and spread
+      title: The page shows how much of the time at a place was work
       status: open
     - id: AC-5
       title: Checks 1 to 4 and 6 are rerun and check 5 is reported
@@ -52,7 +52,7 @@ The reader cuts the run into the steps the run record's start and stages give, a
 
 Per step and service, the reader yields the inputs step A3 lists, each computed as step A3 defines it from the increases of AC-2, and the lab's mean latency, which step A3's criteria compare with. **Pass criterion**: on a fixture folder whose counters rise at known rates, each value equals the one those rates give; the CPU limits equal the manifest's configuration. **Edge cases**: a step in which a service completes no request yields no mean latency and no CPU per request for it, rather than a division by zero. **Code references**: `reader.py`; `test_reader.py`.
 
-### AC-4 — The first step gives each service's own time, mean and spread
+### AC-4 — The page shows how much of the time at a place was work
 
 From the first step, the reader yields each service's own time as step A3 defines it, its mean from the metrics and its spread from the sampled spans, and the call order the spans give. **Pass criterion**: on a fixture folder whose spans have known durations, the spread equals the squared coefficient of variation of those spans' own durations, and the call order equals the fixture's. **Edge cases**: a server span whose client spans overlap is reported, since rule 8 assumes calls in order; a trace missing a hop is left out of the spread. **Code references**: `reader.py`; `test_reader.py`.
 
