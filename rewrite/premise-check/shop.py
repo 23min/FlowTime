@@ -1,9 +1,9 @@
 """Translate an online shop's incident into FlowTime's input tables (rewrite/input-tables.md).
 
-uv run shop.py CASE_FOLDER OUT_FOLDER
+uv run shop.py CASE_FOLDER TABLES_FOLDER
 
-CASE_FOLDER is one case of RCAEval, with the shop's traces and the moment a fault was put in. OUT_FOLDER gets
-slices.csv and links.csv. What is printed compares the time before the fault with the time after it.
+CASE_FOLDER is one case of RCAEval, with the shop's traces and the moment a fault was put in. TABLES_FOLDER
+gets slices.csv and links.csv. What is printed compares the time before the fault with the time after it.
 """
 
 import math

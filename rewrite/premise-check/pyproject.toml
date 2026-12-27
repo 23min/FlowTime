@@ -8,7 +8,13 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest", "hypothesis", "ruff", "ty"]
+dev = [
+    "pytest",
+    "hypothesis",
+    "ruff",
+    "ty",
+    "playwright",
+]
 
 [tool.uv]
 package = false

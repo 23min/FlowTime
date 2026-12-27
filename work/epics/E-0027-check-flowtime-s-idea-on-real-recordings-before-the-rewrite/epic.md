@@ -30,7 +30,7 @@ Show, before the new repository or any Rust exists, what happened in a real inci
 
 ## Constraints
 
-- Python 3.12, standard library only at run time, except `pyarrow` to read the shop's Parquet files; uv, Ruff, ty, pytest and Hypothesis for development, as the `python/astral` guidance pack says.
+- Python 3.12, standard library only at run time, except `pyarrow` to read the shop's Parquet files; uv, Ruff, ty, pytest and Hypothesis for development, as the `python/astral` guidance pack says, and Playwright to test the page in a browser.
 - Data used for judging is opened once, after the program and the mark are committed.
 - No recording is committed to the repository.
 - The code imports nothing from FlowTime's engine; it moves with `rewrite/` to the new repository.
