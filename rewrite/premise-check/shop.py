@@ -8,14 +8,15 @@ gets slices.csv and links.csv. What is printed compares the time before the faul
 
 import math
 import sys
-from collections import Counter, defaultdict
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 from statistics import median
 
 import pyarrow.parquet
 
-from tables import Call, Recording, Visit, load, lost_per_call, save
+from tables import Recording, load, lost_per_call, save
+from traces import Span, visits_and_calls
 
 SECONDS = 10  # the length of a slice
 # Health checks, and the tracing tool sending its own records. The front end's own health checks are recorded
@@ -30,32 +31,24 @@ def asked(record: dict) -> str:
     return "frontendservice" if service == "frontend" else service
 
 
-def translate(records: Iterable[dict]) -> Recording:
+def span(record: dict) -> Span:
     """A record named after its own service is work arriving there. Any other is a call."""
-    records = [r for r in records if asked(r) not in NOT_WORK]
-    calls = []
-    unplaced = set()  # services with calls that don't say which piece of work made them
-    on_calls: dict[tuple[str, str], float] = defaultdict(float)
-    for r in records:
-        if asked(r) != r["serviceName"]:
-            calls.append(Call(r["serviceName"], asked(r), r["startTime"] / 1e6, r["duration"] / 1e6))
-            on_calls[r["traceID"], r["parentSpanID"]] += r["duration"] / 1e6
-            if not r["parentSpanID"]:
-                unplaced.add(r["serviceName"])
-    visits = [
-        Visit(
-            place=r["serviceName"],
-            arrived=r["startTime"] / 1e6,
-            started=None,
-            ended=(r["startTime"] + r["duration"]) / 1e6,
-            outcome=None if r["statusCode"] is None else "failed" if r["statusCode"] else "finished",
-            on_calls=None if r["serviceName"] in unplaced else on_calls[r["traceID"], r["spanID"]],
-        )
-        for r in records
-        if asked(r) == r["serviceName"]
-    ]
-    moments = [r["startTime"] / 1e6 for r in records]
-    return Recording(visits, calls, math.floor(min(moments)), max(moments))
+    trace, parent, status = record["traceID"], record["parentSpanID"], record["statusCode"]
+    return Span(
+        id=(trace, record["spanID"]),
+        parent=(trace, parent) if parent else None,
+        place=record["serviceName"],
+        asked=None if asked(record) == record["serviceName"] else asked(record),
+        start=record["startTime"] / 1e6,
+        seconds=record["duration"] / 1e6,
+        outcome=None if status is None else "failed" if status else "finished",
+    )
+
+
+def translate(records: Iterable[dict]) -> Recording:
+    spans = [span(r) for r in records if asked(r) not in NOT_WORK]
+    moments = [s.start for s in spans]
+    return Recording(*visits_and_calls(spans), math.floor(min(moments)), max(moments))
 
 
 def read(folder: Path) -> Recording:

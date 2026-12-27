@@ -8,4 +8,8 @@ openshift-lab (`github.com/23min/openshift-lab`) is one source of data among oth
 
 FlowTime does the rest: it translates the files into its own tables (`input-tables.md`), marks what is missing as unknown, and reports what it cannot work out.
 
-**Wanted next:** a recording made under load, with the traces from the same period. The first one received, `loadtest-20261223T143312Z`, holds metrics from an idle lab.
+**Received:** `loadtest-20261223T143312Z`, metrics from an idle lab, and two recordings under load with every trace, `loadtest-20261226T102008Z` and `loadtest-20261227T103228Z`. What FlowTime read in those two, and what it could not work out, is in the Validation section of `M-0073`, under `work/epics/`. FlowTime doesn't use every file yet; please keep saving them all.
+
+**Wanted next:** the same load recorded twice, with the same steps, on a quiet machine: 10, 20, 40, 60 and 80 requests a second, a minute each. FlowTime will be built on the first recording. The lab says which one is the second, and that one stays unopened until FlowTime has computed its waiting times, so that the test is fair.
+
+**One wish for that load:** requests that arrive at random moments, as they do from people, instead of evenly spaced. In the steady recording nearly the same number arrived in every tenth of a second, so they hardly ever waited for each other: at twice the load, a request was at the receiver for only 0.14 ms longer. That leaves FlowTime almost nothing to compute. On a made-up service with the receiver's CPU limit, 80 evenly spaced requests a second wait 0.1 ms on average, and about 2 ms if they come at random. A random pause of up to two seconds before each request is enough.

@@ -13,6 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+type Outcome = Literal["finished", "failed", "left"]
+
 
 @dataclass(frozen=True)
 class Visit:
@@ -22,7 +24,7 @@ class Visit:
     arrived: float
     started: float | None
     ended: float
-    outcome: Literal["finished", "failed", "left"] | None  # None: it ended, and how is unknown
+    outcome: Outcome | None  # None: it ended, and how is unknown
     server: str | None = None
     on_calls: float | None = None
 
@@ -42,7 +44,7 @@ class Slice:
     time_waiting: float | None = 0
     time_calls: float | None = 0
     worked: float | None = 0
-    servers: int | None = 0
+    servers: float | None = 0
 
 
 def add[T: (int, float)](total: T | None, part: T | None) -> T | None:
@@ -171,25 +173,29 @@ type Links = dict[tuple[str, str], list[Link]]
 
 
 def save(recording: Recording, seconds: float, folder: Path) -> None:
-    """Write slices.csv and links.csv. The recording's times are seconds since 1970, in UTC."""
+    """Count a recording per slice and write the tables."""
+    write(recording.places(seconds), recording.links(seconds), folder)
 
-    def write(
+
+def write(places: Places, links: Links, folder: Path) -> None:
+    """Write slices.csv and links.csv. Each slice's start is in seconds since 1970, in UTC."""
+
+    def table(
         name: str, keys: tuple[str, ...], row_type: type[Slice] | type[Link], rows: Iterable[tuple]
     ) -> None:
         with (folder / name).open("w", newline="") as file:
-            table = csv.writer(file, lineterminator="\n")
-            table.writerow([*keys, *(field.name for field in fields(row_type))])
+            lines = csv.writer(file, lineterminator="\n")
+            lines.writerow([*keys, *(field.name for field in fields(row_type))])
             for key, row in rows:
                 start, *values = astuple(row)
                 moment = datetime.fromtimestamp(start, UTC).isoformat().replace("+00:00", "Z")
-                table.writerow([*key, moment, *(v if v is None else round(v, 6) for v in values)])
+                lines.writerow([*key, moment, *(v if v is None else round(v, 6) for v in values)])
 
     folder.mkdir(parents=True, exist_ok=True)
-    places, links = recording.places(seconds), recording.links(seconds)
-    write(
+    table(
         "slices.csv", ("place",), Slice, (((place,), row) for place, rows in places.items() for row in rows)
     )
-    write("links.csv", ("from", "to"), Link, ((pair, row) for pair, rows in links.items() for row in rows))
+    table("links.csv", ("from", "to"), Link, ((pair, row) for pair, rows in links.items() for row in rows))
 
 
 def load(folder: Path) -> tuple[Places, Links]:
