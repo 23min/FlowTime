@@ -112,3 +112,4 @@ When a source counts the same thing in two ways, the translator compares them an
 - **Shop:** case `re2ob_checkoutservice_cpu_1` of [RCAEval](https://huggingface.co/datasets/phamquiluan/RCAEval), MIT licence.
 - **Shop, catalogue delayed:** case `re2ob_productcatalogservice_delay_1` of the same collection. `premise-check/shop.py` needs its `traces.parquet` and `inject_time.txt`, and the tests look for them in `premise-check/data/re2ob_productcatalogservice_delay_1/`.
 - **openshift-lab:** `runs/loadtest-20261223T143312Z` in the shared data folder.
+- **openshift-lab under load:** `runs/loadtest-20261226T102008Z`, slow in bursts, and `runs/loadtest-20261227T103228Z`, steady, in the same folder. `premise-check/lab.py` reads both.
