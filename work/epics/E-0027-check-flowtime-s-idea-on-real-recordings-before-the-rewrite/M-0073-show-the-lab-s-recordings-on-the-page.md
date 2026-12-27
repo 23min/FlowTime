@@ -12,7 +12,7 @@ acs:
       title: CPU time and CPU limit become work done and work available
       status: open
     - id: AC-3
-      title: Each step yields arrivals, mean latency, call times and CPU per request
+      title: What the metrics and the traces both count is compared
       status: open
     - id: AC-4
       title: The first step gives each service's own time, mean and spread
@@ -48,7 +48,7 @@ The reader opens `manifest.json` and parses each file it names with the parser f
 
 The reader cuts the run into the steps the run record's start and stages give, and takes a counter's increase over a step as step A3 defines it. **Pass criterion**: for a fixture counter with known samples, each step's increase equals the difference between its last samples at or before the step's two ends. **Edge cases**: a sample exactly at a step's end counts for that end; no sample at or before a step's start, and a counter that falls, each stop the read with an error naming the series and the time. **Code references**: `reader.py`; `test_reader.py`.
 
-### AC-3 — Each step yields arrivals, mean latency, call times and CPU per request
+### AC-3 — What the metrics and the traces both count is compared
 
 Per step and service, the reader yields the inputs step A3 lists, each computed as step A3 defines it from the increases of AC-2, and the lab's mean latency, which step A3's criteria compare with. **Pass criterion**: on a fixture folder whose counters rise at known rates, each value equals the one those rates give; the CPU limits equal the manifest's configuration. **Edge cases**: a step in which a service completes no request yields no mean latency and no CPU per request for it, rather than a division by zero. **Code references**: `reader.py`; `test_reader.py`.
 
