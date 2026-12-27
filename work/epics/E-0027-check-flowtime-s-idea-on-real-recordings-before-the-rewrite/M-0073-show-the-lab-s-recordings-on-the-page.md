@@ -17,7 +17,7 @@ acs:
       tdd_phase: done
     - id: AC-3
       title: What the metrics and the traces both count is compared
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-4
       title: The page shows how much of the time at a place was work
