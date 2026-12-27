@@ -21,6 +21,7 @@ from traces import Span, visits_and_calls
 type Samples = list[tuple[float, float]]  # moments, and what was counted by then
 
 SECONDS = 10  # the length of a slice
+APART = 5  # seconds between two samples of a counter
 OUTCOMES: dict[str, Outcome] = {"success": "finished", "failure": "failed"}
 
 
@@ -85,10 +86,11 @@ def total(parts: list[float | None]) -> float | None:
 
 def add_cpu(places: Places, folder: Path) -> None:
     """Fill in the CPU time each place used in a slice, and the CPU cores its pods may use. Both are unknown
-    in a slice that the samples of one of its pods cover only in part, as when a new pod takes over."""
-    limits = {}
-    for labels, samples in series(folder, "kube_pod_container_resource_limits"):
-        limits[labels["pod"]] = samples[-1][1]
+    in a slice that the samples of one of its pods cover only in part, as when a new pod takes over. A pod
+    may have worked for up to `APART` before its first sample and after its last."""
+    limits = {
+        of["pod"]: samples[-1][1] for of, samples in series(folder, "kube_pod_container_resource_limits")
+    }
     pods = defaultdict(list)
     for labels, samples in series(folder, "process_cpu_time_ns_total"):
         pods[labels["job"]].append((climb(samples), limits.get(labels["pod"])))
@@ -98,7 +100,7 @@ def add_cpu(places: Places, folder: Path) -> None:
             running = [
                 (samples, limit)
                 for samples, limit in pods[place]
-                if samples[0][0] < end and start < samples[-1][0]
+                if samples[0][0] - APART < end and start < samples[-1][0] + APART
             ]
             used = total([less(at(samples, end), at(samples, start)) for samples, _ in running])
             row.worked = None if used is None else used / 1e9

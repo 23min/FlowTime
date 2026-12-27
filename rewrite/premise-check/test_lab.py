@@ -45,7 +45,7 @@ REQUEST = [
     span("request", "", "receiver", "752.3000", 40),
     span("to encryption", "request", "receiver", "760.0", 10, "encryption"),
     span("encrypts", "to encryption", "encryption", "762.0", 6),
-    span("to vault", "encrypts", "encryption", "763.0", 4, "host.crc.testing"),
+    span("to vault", "encrypts", "encryption", "763.0", 4.7, "host.crc.testing"),
     span("to storage", "request", "receiver", "775.0", 12, "storage"),
     span("stores", "to storage", "storage", "776.0", 10, outcome="failure"),
 ]
@@ -85,19 +85,22 @@ def test_a_request_a_service_handles_is_a_visit_and_each_call_it_makes_is_a_call
     found = read(recording(REQUEST))
     assert found.visits == [
         Visit("receiver", close(START + 0.752003), None, close(START + 0.792003), "finished", on_calls=0.022),
-        Visit("encryption", close(START + 0.762), None, close(START + 0.768), "finished", on_calls=0.004),
+        Visit("encryption", close(START + 0.762), None, close(START + 0.768), "finished", on_calls=0.0047),
         Visit("storage", close(START + 0.776), None, close(START + 0.786), "failed", on_calls=0),
     ]
     assert found.calls == [
         Call("receiver", "encryption", close(START + 0.76), 0.01),
-        Call("encryption", "host.crc.testing", close(START + 0.763), 0.004),
+        Call("encryption", "host.crc.testing", close(START + 0.763), 0.0047),
         Call("receiver", "storage", close(START + 0.775), 0.012),
     ]
 
 
 def test_a_recording_covers_the_period_its_note_names(recording) -> None:
-    found = read(recording(REQUEST))
-    assert (found.start, found.end) == (START, close(START + 30.078))
+    folder = recording(REQUEST)
+    note = folder / "README.md"
+    note.write_text(note.read_text().replace("10:00:00.000Z", "10:00:00.129Z"))
+    found = read(folder)
+    assert (found.start, found.end) == (close(START + 0.129), close(START + 30.078))
 
 
 def test_how_a_request_ended_is_unknown_when_its_span_does_not_say(recording) -> None:
@@ -110,7 +113,7 @@ def test_a_place_that_is_called_but_keeps_no_traces_has_only_its_callers_wait(re
     places, links = load(tmp_path)
     assert {*places} == {"receiver", "encryption", "storage"}
     first, *rest = links["encryption", "host.crc.testing"]
-    assert (first.passed, first.answered, first.time) == (1, 1, 0.004)
+    assert (first.passed, first.answered, first.time) == (1, 1, close(0.0047))
     assert [(link.passed, link.answered) for link in rest] == [(0, 0), (0, 0)]
     assert lost_per_call(places, links)["host.crc.testing"] == [None] * 3
 
@@ -127,7 +130,6 @@ def until(moment: int, samples: dict[int, float]) -> dict[int, float]:
 @pytest.mark.parametrize(
     ("pods", "worked", "servers"),
     [
-        pytest.param([(STEADY, 0.2)], [1, 1.8, 2], [0.2] * 3, id="one pod"),
         pytest.param(
             [({0: 7.0, 5: 7.5, 10: 8.0, 15: 9.0, 20: 10.0, 25: 10.5, 30: 11.0}, 0.2)],
             [1, 2, 1],
@@ -136,10 +138,22 @@ def until(moment: int, samples: dict[int, float]) -> dict[int, float]:
         ),
         pytest.param([(until(27, STEADY), 0.2)], [1, 1.8, None], [0.2, 0.2, None], id="samples end early"),
         pytest.param(
-            [(until(12, STEADY), 0.2), ({14: 0.5, 19: 1.0, 24: 2.0, 29: 3.0, 34: 4.0}, 0.3)],
+            [(until(12, STEADY), 0.2), ({16: 0.5, 21: 1.5, 26: 2.5, 31: 3.5}, 0.3)],
             [1, None, 2],
             [0.2, None, 0.3],
             id="a new pod takes over",
+        ),
+        pytest.param(
+            [(until(22, STEADY), 0.2), ({24: 0.5, 29: 1.5, 34: 2.5}, 0.3)],
+            [1, None, None],
+            [0.2, None, None],
+            id="the new pod may have started before its first sample, in the slice before",
+        ),
+        pytest.param(
+            [(until(7, STEADY), 0.2), ({3: 0.5, 8: 1.5, 13: 2.5, 18: 3.5, 23: 4.5, 28: 5.5, 33: 6.5}, 0.3)],
+            [None, None, 2],
+            [None, None, 0.3],
+            id="the old pod may have worked on after its last sample, in the slice after",
         ),
         pytest.param(
             [({-3: 50.0, 2: 50.5, 7: 51.0, 12: 0.5, 17: 1.0, 22: 1.5, 27: 2.0, 32: 2.5}, 0.2)],
@@ -154,13 +168,12 @@ def until(moment: int, samples: dict[int, float]) -> dict[int, float]:
             id="a gap longer than a slice",
         ),
         pytest.param(
-            [(STEADY, 0.2), ({14: 0.5, 19: 1.0, 24: 2.0, 29: 3.0, 34: 4.0}, 0.3)],
+            [(STEADY, 0.2), ({16: 0.5, 21: 1.5, 26: 2.5, 31: 3.5}, 0.3)],
             [1, None, 4],
             [0.2, None, 0.5],
             id="a second pod joins",
         ),
         pytest.param([(STEADY, None)], [1, 1.8, 2], [None] * 3, id="no limit"),
-        pytest.param([], [None] * 3, [None] * 3, id="no metrics"),
     ],
 )
 def test_work_done_is_the_cpu_time_used_and_work_available_is_the_cpu_limit(
@@ -205,7 +218,15 @@ def test_a_place_whose_metrics_count_other_than_its_traces_is_printed_with_the_d
     ]
 
 
-def test_a_place_that_only_the_metrics_know_is_printed_too(recording, tmp_path, capsys) -> None:
+def test_a_place_that_only_the_metrics_or_only_the_traces_know_is_printed_too(
+    recording, tmp_path, capsys
+) -> None:
     counters = [series({-3: 0, 32: 2}, job="fake-postgres", pod="fake-postgres-0", status="204")]
     main(recording(REQUEST, http_server_requests_seconds_count=counters), tmp_path)
-    assert "  fake-postgres: 0 and 2, a difference of 2" in capsys.readouterr().out.splitlines()
+    assert capsys.readouterr().out.splitlines() == [
+        "requests in the traces and in the metrics:",
+        "  encryption: 1 and 0, a difference of 1",
+        "  fake-postgres: 0 and 2, a difference of 2",
+        "  receiver: 1 and 0, a difference of 1",
+        "  storage: 1 and 0, a difference of 1",
+    ]

@@ -82,7 +82,7 @@ dd { margin: 0; max-width: 72ch; }
   <div class="charts" id="charts"></div>
 
   <h2>Who asks whom</h2>
-  <p class="muted">Each box is a place where work is done, with its part of the average time from start to finish: how long its callers waited for it, less the time it waited for other places itself. Together the parts add up to that average, apart from work that was under way when the slice began or ended. An arrow points at the place that is asked, is thicker when it is asked more often, and carries the number of calls in the slice.</p>
+  <p class="muted">Each box is a place where work is done, with its part of the average time from start to finish: how long its callers waited for it, or how long the work was there if nobody asks it, less the time it waited for other places itself. Together the parts add up to that average, apart from work that was under way when the slice began or ended. An arrow points at the place that is asked, is thicker when it is asked more often, and carries the number of calls in the slice.</p>
   <div class="panel wide"><svg id="map" role="img" aria-label="The places and the calls between them"></svg></div>
 
   <h2>What one call takes</h2>
@@ -107,7 +107,7 @@ dd { margin: 0; max-width: 72ch; }
   <dl>
     <dt>Worked on it</dt><dd>The work a place did in the slice, such as the CPU time of a service, divided by the pieces it finished. If the time at the place itself is much longer, most of the rest was waiting. The time at the place itself can also be the shorter one, because a place works between its pieces too.</dd>
     <dt>Lost on the way</dt><dd>How much longer callers wait for a place than the work there takes. The time goes by between the caller asking and the place noticing, or on the way back.</dd>
-    <dt>▲ and red</dt><dd>Work took more than twice as long as usual, and these are the fewest places that together explain more than half of the extra time. The charts are shaded where this holds.</dd>
+    <dt>▲ and red</dt><dd>Work took more than twice as long as usual, and more than half of the extra time went by at these places. They are the fewest of which that is true. This says where the time went by, not why: the cause can be somewhere else, or a change in the kind of work that came in. The charts at the top are shaded while work takes that long, and a place's own chart while it is marked.</dd>
     <dt>Unknown</dt><dd>The recording doesn't say. A place with a dashed outline keeps no records of its own, so only the calls to it and its callers' wait are known.</dd>
     <dt>–</dt><dd>No call or no work ended in this slice, so there is no average.</dd>
   </dl>
@@ -174,7 +174,6 @@ function plot(parent, values, shaded, width, height) {
 }
 
 /* The whole */
-const anywhere = facts.starts.map((_, i) => facts.places.some(place => place.standsOut[i]));
 for (const [title, values, format] of [
   ["Average time from start to finish", facts.whole.time, duration],
   ["Work coming in during the slice", facts.whole.arrived, count],
@@ -183,7 +182,7 @@ for (const [title, values, format] of [
   const panel = el(document.getElementById("charts"), "div", { class: "panel" });
   el(panel, "h3", {}, title);
   const value = el(panel, "b");
-  plot(panel, values, anywhere, 320, 90);
+  plot(panel, values, facts.whole.delayed, 320, 90);
   const scale = el(panel, "div", { class: "scale" });
   for (const text of [clock(0), values.some(isNumber) ? `highest ${format(highest(values))}` : "", clock(last)]) el(scale, "span", {}, text);
   redraw.push(i => show(value, format(values[i])));
@@ -279,26 +278,16 @@ redraw.push(i => {
   say(duration(time), "strong");
   say(` on average from start to finish. Usual is ${duration(facts.whole.usual)}.`);
   if (!facts.whole.delayed[i]) return;
-  const list = (places, more) => {
-    for (const { type, value } of new Intl.ListFormat("en-GB").formatToParts(places.map(place => place.name))) {
-      say(value, type === "element" ? "strong" : "span");
-      const place = type === "element" && more && places.shift();
-      if (place) say(` (+${duration(place.part[i] - place.usual)})`);
-    }
-  };
+  const list = places => new Intl.ListFormat("en-GB").format(places.map(place => place.name));
   const extra = duration(time - facts.whole.usual);
   const slow = facts.places.filter(place => place.standsOut[i]);
   if (slow.length) {
     say(` Most of the extra ${extra} went by at `);
-    list(slow, true);
+    say(list(slow), "strong");
     say(".");
   } else say(` Where most of the extra ${extra} went by can't be said.`);
   const unknown = facts.places.filter(place => place.part[i] === null || place.usual === null);
-  if (unknown.length) {
-    say(" Some of it can't be placed, because nothing says how much longer than usual it was at ");
-    list(unknown, false);
-    say(".");
-  }
+  if (unknown.length) say(` Some of it can't be placed, because nothing says how much longer than usual it was at ${list(unknown)}.`);
 });
 
 function move() {
@@ -308,7 +297,7 @@ function move() {
   for (const draw of redraw) draw(i);
 }
 document.getElementById("period").textContent = `${period(from, to)}, in slices of ${duration(facts.seconds)}. `
-  + `Usual is the middle value over ${facts.second ? `a second recording, ${period(...facts.second)}` : "the first tenth of the recording"}.`;
+  + `Usual is the middle value over ${facts.second ? `a second recording, ${period(...facts.second)}` : "the first tenth of the recording, counted from the first finished work"}.`;
 slider.max = last;
 slider.value = facts.whole.time.indexOf(highest(facts.whole.time));  // the start, if no time is known
 slider.addEventListener("input", move);

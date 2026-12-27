@@ -19,7 +19,7 @@ class Span:
     asked: str | None
     start: float
     seconds: float
-    outcome: Outcome | None = None
+    outcome: Outcome | None
 
 
 def visits_and_calls(spans: Iterable[Span]) -> tuple[list[Visit], list[Call]]:

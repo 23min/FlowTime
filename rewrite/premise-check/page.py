@@ -9,6 +9,7 @@ folder, if given, holds the tables of a recording that shows what is usual.
 import json
 import sys
 from collections import defaultdict
+from collections.abc import Iterable
 from functools import reduce
 from graphlib import TopologicalSorter
 from pathlib import Path
@@ -114,9 +115,9 @@ def number(value: Average) -> float | None:
     return value if isinstance(value, float) else None
 
 
-def usual(values: list[Average], count: int) -> float | None:
-    """The middle value of the first `count` numbers among the values."""
-    known = [x for x in map(number, values) if x is not None][:count]
+def usual(values: list[Average], slices: Iterable[int]) -> float | None:
+    """The middle value of the numbers in these slices."""
+    known = [x for x in (number(values[i]) for i in slices) if x is not None]
     return median(known) if known else None
 
 
@@ -143,25 +144,35 @@ def period(tables: tuple[Places, Links]) -> tuple[float, float]:
 def facts(places: Places, links: Links, second: tuple[Places, Links] | None = None) -> dict:
     """What the page shows, slice by slice. None is unknown.
 
-    Places stand out while work takes more than twice as long as usual. What is usual comes from the first
-    tenth of the recording, or from all of a second one."""
+    Places stand out while work takes more than twice as long as usual. What is usual comes from a tenth of
+    the recording's slices, the first in which work finished, or from all of a second recording. Nobody
+    stands out in a slice where the places' parts add up to far more than the whole: calls ended there whose
+    work did not, so the parts say little about the work that did."""
     rows = next(iter((places | links).values()))
     where, paths = layout(list(places), list(links))
     calls, lost = calls_to(links), lost_per_call(places, links)
 
     whole, parts = shares(places, links)
     normal_whole, normal_parts = shares(*second) if second else (whole, parts)
-    count = len(normal_whole) if second else max(1, len(rows) // 10)
-    normal = usual(normal_whole, count)
-    normally = {place: usual(normal_parts.get(place, []), count) for place in where}
+    ended = [i for i, time in enumerate(normal_whole) if number(time) is not None]
+    first = ended if second else ended[: max(1, len(rows) // 10)]
+    normal = usual(normal_whole, first)
+    normally = {
+        place: usual(normal_parts[place], first) if place in normal_parts else None for place in where
+    }
     extra = [less(number(time), normal) for time in whole]
     delayed = [x is not None and normal is not None and x > normal for x in extra]
-    slow = [
-        explain(x, {place: less(number(parts[place][i]), normally[place]) for place in where})
-        if x is not None and late
-        else set()
-        for i, (x, late) in enumerate(zip(extra, delayed, strict=True))
-    ]
+
+    def standing_out(i: int) -> set[str]:
+        time, more = number(whole[i]), extra[i]
+        part = {place: number(parts[place][i]) for place in where}
+        if time is None or more is None or not delayed[i]:
+            return set()
+        if sum(x for x in part.values() if x is not None) > time + more / 2:
+            return set()
+        return explain(more, {place: less(part[place], normally[place]) for place in where})
+
+    slow = [standing_out(i) for i in range(len(rows))]
 
     def shown(place: str) -> dict:
         own, asked = places.get(place, []), calls.get(place, [])

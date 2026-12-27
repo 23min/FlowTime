@@ -24,13 +24,14 @@ CATALOGUE = "productcatalogservice"  # the place the incident's fault delays
 INCIDENT = Path(__file__).parent / "data" / "re2ob_productcatalogservice_delay_1"
 LAB = "lab </script>"  # a name may hold anything
 MINUTES = 20
+START = "the first tenth of the recording, counted from the first finished work"
 
 
-def clinic(slow_from: int = MINUTES // 2) -> Recording:
+def clinic() -> Recording:
     """One patient a minute. The desk asks the doctor, who asks a nurse, and then the lab, which keeps no
-    records, and the nurse. From minute `slow_from` on the nurse takes 20 seconds longer to notice, and a
-    tenth of a second more every minute after that."""
-    start = 1772438400  # 2 March 2026, 08:00 UTC
+    records, and the nurse. Halfway, the nurse starts to take 20 seconds longer to notice, and a tenth of a
+    second more every minute after that."""
+    start, slow_from = 1772438400, MINUTES // 2  # 2 March 2026, 08:00 UTC
     visits, calls = [], []
     for minute in range(MINUTES):
         t, slow = start + 60 * minute, 20 + 0.1 * (minute - slow_from) if minute >= slow_from else 0
@@ -257,7 +258,7 @@ def test_one_place_in_one_slice_is_a_page_too(show, tmp_path: Path) -> None:
     assert (
         view.locator("#period").inner_text()
         == "1 January 1970, 00:00:00 to 01:00:00 UTC, in slices of 60 min. "
-        "Usual is the middle value over the first tenth of the recording."
+        f"Usual is the middle value over {START}."
     )
 
 
@@ -267,7 +268,7 @@ def test_a_longer_recording_says_which_day_it_is(show, tmp_path: Path) -> None:
     view = show(tmp_path / "days")
     assert view.locator("#period").inner_text() == (
         "1 January 1970, 00:00:00 to 3 January 1970, 00:00:00 UTC, in slices of 60 min. "
-        "Usual is the middle value over the first tenth of the recording."
+        f"Usual is the middle value over {START}."
     )
     view.locator("#slice").fill("40")
     assert view.locator("#now").inner_text() == "2 Jan, 16:00:00", "in UTC, also where it is the third by now"
@@ -462,7 +463,7 @@ def test_only_the_place_that_slows_the_rest_down_stands_out_and_only_while_it_do
     assert marked(view) == ({"nurse"}, {("doctor", "nurse"), ("desk", "nurse")})
     assert view.locator("#finding").inner_text() == (
         "At 08:10:00, work took 56 s on average from start to finish. Usual is 16 s. "
-        "Most of the extra 40 s went by at nurse (+40 s)."
+        "Most of the extra 40 s went by at nurse."
     )
     colours = {
         view.locator(f'#map [data-to="{place}"] .link').first.evaluate(
@@ -487,18 +488,18 @@ def test_only_the_place_that_slows_the_rest_down_stands_out_and_only_while_it_do
         pytest.param(USUAL, set(), "", id="nothing changed"),
         pytest.param((8, 10, 6), set(), "", id="exactly twice the usual"),
         pytest.param(
-            (4, 26, 2), {"cook"}, " Most of the extra 20 s went by at cook (+20 s).", id="one place is slow"
+            (4, 26, 2), {"cook"}, " Most of the extra 20 s went by at cook.", id="one place is slow"
         ),
         pytest.param(
             (16, 18, 2),
             {"waiter", "cook"},
-            " Most of the extra 24 s went by at waiter (+12 s) and cook (+12 s).",
+            " Most of the extra 24 s went by at waiter and cook.",
             id="two places are slow, and each explains just half",
         ),
         pytest.param(
             (16, 30, 7),
             {"cook"},
-            " Most of the extra 41 s went by at cook (+24 s).",
+            " Most of the extra 41 s went by at cook.",
             id="all are slower, and one explains more than half",
         ),
     ],
@@ -531,17 +532,14 @@ def test_a_recording_that_is_slow_throughout_needs_a_second_one_to_say_what_is_u
     slow, normal = meals(*[(4, 26, 2)] * 20), meals(*[USUAL] * 5, *[(4, 7, 2)] * 6)
     view = show(slow)
     assert view.locator(".marked, .span").count() == 0
-    assert (
-        "Usual is the middle value over the first tenth of the recording."
-        in view.locator("#period").inner_text()
-    )
+    assert f"Usual is the middle value over {START}." in view.locator("#period").inner_text()
 
     view = show(slow, compared_with=normal)
     assert marked(view)[0] == {"cook"}
     assert view.locator('#map [data-place="cook"] .quiet').text_content() == "▲ 26 s, usually 7,000 ms"
     assert view.locator("#finding").inner_text() == (
         "At 00:00:00, work took 32 s on average from start to finish. Usual is 13 s. "
-        "Most of the extra 19 s went by at cook (+19 s)."
+        "Most of the extra 19 s went by at cook."
     )
     assert (
         "Usual is the middle value over a second recording, 1 January 1970, 00:00:00 to 00:11:00 UTC."
@@ -549,9 +547,9 @@ def test_a_recording_that_is_slow_throughout_needs_a_second_one_to_say_what_is_u
     )
 
 
-def test_usual_is_the_middle_value_over_the_first_known_ones() -> None:
-    assert usual([None, NOTHING, 1.0, 9.0, 2.0, 50.0, 50.0], 3) == 2
-    assert usual([None, NOTHING], 3) is None
+def test_usual_is_the_middle_value_over_the_chosen_slices() -> None:
+    assert usual([None, NOTHING, 1.0, 9.0, 2.0, 50.0, 50.0], range(5)) == 2
+    assert usual([None, NOTHING, 1.0], range(2)) is None
 
 
 @pytest.mark.parametrize(
@@ -569,6 +567,45 @@ def test_a_recording_s_own_start_says_what_is_usual(show, minutes: list[tuple[in
     assert marked(view)[0] == {"cook"}
 
 
+def test_what_is_usual_comes_from_the_same_slices_for_every_place(show, tmp_path: Path) -> None:
+    """The cook's part is unknown until the cook is slow, so nothing says what is usual there."""
+    recording = meals(*[USUAL] * 10, *[(4, 30, 2)] * 10)
+    places = recording.places(60)
+    for row in places["cook"][:10]:
+        row.time_calls = None
+    write(places, recording.links(60), tmp_path / "cook")
+    view = show(tmp_path / "cook")
+    view.locator("#slice").fill("15")
+    assert view.locator('#map [data-place="cook"] .quiet').text_content() == "30 s"
+    assert view.locator("#finding").inner_text() == (
+        "At 00:15:00, work took 36 s on average from start to finish. Usual is 12 s. "
+        "Where most of the extra 24 s went by can't be said. "
+        "Some of it can't be placed, because nothing says how much longer than usual it was at cook."
+    )
+
+
+def test_a_place_is_not_blamed_for_calls_whose_work_is_still_going_on(show) -> None:
+    """From minute 10 on, five of six pieces get stuck at the front, after stock answered as fast as ever."""
+    visits, calls = [], []
+    for minute in range(20):
+        for piece in range(6):
+            t, front = 60 * minute + piece, 10 if minute < 10 else 600 if piece else 28
+            visits += [
+                Visit("front", t, None, t + front + 5, "finished", on_calls=5),
+                Visit("stock", t, None, t + 5, "finished", on_calls=0),
+            ]
+            calls.append(Call("front", "stock", t, 5))
+    view = show(Recording(visits, calls, 0, 1200))
+    view.locator("#slice").fill("10")
+    assert marked(view) == (set(), set())
+    assert view.locator("#finding").inner_text() == (
+        "At 00:10:00, work took 33 s on average from start to finish. Usual is 15 s. "
+        "Where most of the extra 18 s went by can't be said."
+    )
+    slow = shaded(view.locator("#charts .plot").first, 20)
+    assert slow == list(range(10, 20)), "the charts at the top say when work was slow, whoever is marked"
+
+
 def test_a_place_without_records_stands_out_with_all_of_its_callers_wait(show) -> None:
     view = show(without(meals(*[USUAL] * 10, *[(4, 6, 40)] * 10), "baker"))
     view.locator("#slice").fill("15")
@@ -581,7 +618,7 @@ def test_a_place_without_records_stands_out_with_all_of_its_callers_wait(show) -
 @pytest.mark.parametrize(
     ("times", "slow", "rest"),
     [
-        ((4, 6, 26), {"baker"}, "Most of the extra 24 s went by at baker (+24 s)."),
+        ((4, 6, 26), {"baker"}, "Most of the extra 24 s went by at baker."),
         ((4, 30, 2), set(), "Where most of the extra 24 s went by can't be said."),
     ],
 )

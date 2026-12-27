@@ -96,7 +96,7 @@ The fault shows in `worked`: CPU use rises about forty-fold. The CPU metric's un
 
 ## What a translator does
 
-A translator is a short module of code, since its rules don't fit a settings file. For the shop, one rule is that health checks are not work. Reading a Prometheus or Elasticsearch file, turning a counter into amounts per slice, and building slices from visits are shared by all translators.
+A translator is a short module of code, since its rules don't fit a settings file. For the shop, one rule is that health checks are not work. Turning traces into visits and building slices from visits are shared by all translators. Reading Prometheus files and turning a counter into amounts per slice are in `lab.py`, the only one that needs them so far.
 
 When a source counts the same thing in two ways, the translator compares them and reports the difference. If the visits are a sample, it compares average times instead: when those from the traces and the metrics disagree, the sample wasn't random. In the shop's data, a service's own request counter shows twice as many requests as the traces. The traces agree with the count taken outside the shop, 766 page requests a minute against 754, so the counter counts every request twice. Two health checks every ten seconds, which the traces record as pages, would account for the 12.
 
