@@ -29,7 +29,7 @@ acs:
       tdd_phase: done
     - id: AC-6
       title: Both recordings are read and the lab gets its answer
-      status: open
+      status: met
       tdd_phase: done
 ---
 ## Goal
