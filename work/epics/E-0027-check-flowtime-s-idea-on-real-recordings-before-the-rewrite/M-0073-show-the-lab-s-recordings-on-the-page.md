@@ -18,7 +18,7 @@ acs:
       title: The page shows how much of the time at a place was work
       status: open
     - id: AC-5
-      title: Checks 1 to 4 and 6 are rerun and check 5 is reported
+      title: The page names the places that explain a delay, also when there are several
       status: open
     - id: AC-6
       title: The lab's first ramp folder is read and its report recorded
@@ -56,7 +56,7 @@ Per step and service, the reader yields the inputs step A3 lists, each computed 
 
 From the first step, the reader yields each service's own time as step A3 defines it, its mean from the metrics and its spread from the sampled spans, and the call order the spans give. **Pass criterion**: on a fixture folder whose spans have known durations, the spread equals the squared coefficient of variation of those spans' own durations, and the call order equals the fixture's. **Edge cases**: a server span whose client spans overlap is reported, since rule 8 assumes calls in order; a trace missing a hop is left out of the spread. **Code references**: `reader.py`; `test_reader.py`.
 
-### AC-5 — Checks 1 to 4 and 6 are rerun and check 5 is reported
+### AC-5 — The page names the places that explain a delay, also when there are several
 
 The reader reruns the request's checks 1 to 4 and 6 from the folder's files and reports check 5 as the manifest records it, each with its result and the numbers compared. **Pass criterion**: on a good fixture folder every rerun check passes, and for each rerun check a fixture folder built to break it fails that check alone. **Edge cases**: check 6 at its 2% bound; a manifest that records no check 5 is reported as missing it. **Code references**: `reader.py`; `test_reader.py`.
 
