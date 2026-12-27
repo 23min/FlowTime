@@ -13,7 +13,7 @@ acs:
       tdd_phase: done
     - id: AC-2
       title: CPU time and CPU limit become work done and work available
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-3
       title: What the metrics and the traces both count is compared
