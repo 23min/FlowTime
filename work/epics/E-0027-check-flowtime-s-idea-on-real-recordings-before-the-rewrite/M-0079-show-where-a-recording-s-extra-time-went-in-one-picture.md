@@ -42,7 +42,7 @@ The page has a row for every place and a cell for every slice, coloured by the t
 
 ### AC-2 — Unknown and no work look different from nothing wrong
 
-A cell whose part of the time is unknown is hatched, and a slice in which no work was finished is left empty. **Pass criterion**: a browser test finds both, and neither has the colour of a calm cell. **Edge cases**: a place whose part is unknown in some slices only; a place whose usual part is unknown is hatched throughout. **Code references**: `page.py`; `page.html`; `test_page.py`.
+A cell whose part of the time is unknown is hatched, and a slice in which no work was finished is left empty. A slice whose parts add up to far more than the whole is hatched at every place, because they say little about the work that finished there. The limit is the one in `M-0073/AC-5`, with the extra time counted as at least the usual time, so that it also holds while work isn't slow. **Pass criterion**: browser tests find all three, and none has the colour of a calm cell; on a made-up recording in which many calls end and their work doesn't, the slice is hatched when work is slow and also when it takes as long as usual. **Edge cases**: a place whose part is unknown in some slices only; a place whose usual part is unknown is hatched throughout; a slice whose parts are exactly at the limit keeps its colours. **Code references**: `page.py`; `page.html`; `test_page.py`.
 
 ### AC-3 — Choosing a slice in the picture moves the whole page
 
@@ -56,13 +56,14 @@ Clicking or dragging in the picture chooses a slice, as in the page's other char
 
 - The page reads FlowTime's tables only, and nothing in it names the source.
 - One HTML file, drawn as SVG, without a framework or a server.
-- The place's part, the usual and the marks come from `M-0073`'s code; nothing works them out a second time.
+- The place's part, the usual, the marks and the limit on what the parts add up to come from `M-0073`'s code; nothing works them out a second time.
 - Colour is never the only sign: the numbers of the chosen slice stand beside the rows, and `M-0073`'s marks stay.
 
 ## Design notes
 
 - The colour is the time a place adds: its part of the time per finished piece of work, less its usual part, divided by the usual time from start to finish. It is calm at nothing or less, and strongest from three times that usual time. All rows share this scale.
 - A place compared with its own usual part would mislead: in the shop's incident a payment that goes from 0.2 to 0.4 ms would look as bad as a real delay.
+- `M-0073` needs its limit only while work is slow, because it marks nobody otherwise. The picture colours every slice. Without a limit there, a place that answers as fast as ever would get the strongest colour while work takes as long as usual, when enough work gets stuck after the place answered.
 - CPU use would mislead as well: at the higher load the receiver is above 90% of its limit in the lab's slow recording and in its steady one.
 - The rows stand in the order of the map, callers first.
 - A recording is over, so the picture shows all of it, before and after the chosen slice alike.
@@ -79,7 +80,7 @@ Clicking or dragging in the picture chooses a slice, as in the page's other char
 
 ## Dependencies
 
-- `M-0073`, for each place's part of the time, the usual, and the second recording it can come from.
+- `M-0073`, for each place's part of the time, the usual, the second recording it can come from, and the limit on what the parts add up to.
 
 ## References
 
