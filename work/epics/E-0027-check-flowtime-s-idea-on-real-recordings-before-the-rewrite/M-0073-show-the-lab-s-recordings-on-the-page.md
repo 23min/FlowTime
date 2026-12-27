@@ -1,6 +1,6 @@
 ---
 id: M-0073
-title: Read a lab run's folder into the replay's inputs
+title: Show the lab's recordings on the page
 status: in_progress
 parent: E-0027
 tdd: required
