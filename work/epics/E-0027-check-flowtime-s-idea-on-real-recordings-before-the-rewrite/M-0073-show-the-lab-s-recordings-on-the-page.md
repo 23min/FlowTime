@@ -22,7 +22,7 @@ acs:
     - id: AC-4
       title: The page shows how much of the time at a place was work
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-5
       title: The page names the places that explain a delay, also when there are several
       status: open
