@@ -9,7 +9,7 @@ acs:
       title: The lab's traces become the tables
       status: open
     - id: AC-2
-      title: A step's counter increase spans its last samples before each end
+      title: CPU time and CPU limit become work done and work available
       status: open
     - id: AC-3
       title: Each step yields arrivals, mean latency, call times and CPU per request
@@ -44,7 +44,7 @@ A reader in `rewrite/premise-check/` turns a run's folder into the per-step inpu
 
 The reader opens `manifest.json` and parses each file it names with the parser for that file's format name. **Pass criterion**: on a fixture folder holding one file of each format the request names, each file parses into its run record, series or spans. **Edge cases**: a missing `manifest.json`, a manifest format version other than the request's, and a format name with no parser each stop the read with an error naming the file and the cause. **Code references**: `rewrite/premise-check/reader.py`; `rewrite/premise-check/test_reader.py`.
 
-### AC-2 — A step's counter increase spans its last samples before each end
+### AC-2 — CPU time and CPU limit become work done and work available
 
 The reader cuts the run into the steps the run record's start and stages give, and takes a counter's increase over a step as step A3 defines it. **Pass criterion**: for a fixture counter with known samples, each step's increase equals the difference between its last samples at or before the step's two ends. **Edge cases**: a sample exactly at a step's end counts for that end; no sample at or before a step's start, and a counter that falls, each stop the read with an error naming the series and the time. **Code references**: `reader.py`; `test_reader.py`.
 
