@@ -144,8 +144,8 @@ def period(tables: tuple[Places, Links]) -> tuple[float, float]:
 def facts(places: Places, links: Links, second: tuple[Places, Links] | None = None) -> dict:
     """What the page shows, slice by slice. None is unknown.
 
-    Places stand out while work takes more than twice as long as usual. What is usual comes from a tenth of
-    the recording's slices, the first in which work finished, or from all of a second recording. Nobody
+    Places stand out while work takes more than twice as long as usual. What is usual comes from the first
+    tenth of the recording, counted from the first slice in which work finished, or from a second one. Nobody
     stands out in a slice where the places' parts add up to far more than the whole: calls ended there whose
     work did not, so the parts say little about the work that did."""
     rows = next(iter((places | links).values()))
@@ -155,7 +155,7 @@ def facts(places: Places, links: Links, second: tuple[Places, Links] | None = No
     whole, parts = shares(places, links)
     normal_whole, normal_parts = shares(*second) if second else (whole, parts)
     ended = [i for i, time in enumerate(normal_whole) if number(time) is not None]
-    first = ended if second else ended[: max(1, len(rows) // 10)]
+    first = ended if second else [i for i in ended if i < ended[0] + max(1, len(rows) // 10)]
     normal = usual(normal_whole, first)
     normally = {
         place: usual(normal_parts[place], first) if place in normal_parts else None for place in where

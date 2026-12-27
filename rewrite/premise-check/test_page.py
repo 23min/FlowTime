@@ -17,7 +17,7 @@ import pytest
 from playwright.sync_api import Browser, Error, Locator, Page, sync_playwright
 
 import shop
-from page import NOTHING, average, facts, layout, main, usual
+from page import NOTHING, average, explain, facts, layout, main, usual
 from tables import Call, Recording, Visit, load, save, write
 
 CATALOGUE = "productcatalogservice"  # the place the incident's fault delays
@@ -559,12 +559,17 @@ def test_usual_is_the_middle_value_over_the_chosen_slices() -> None:
             [None] * 5 + [(4, 26, 2)] + [USUAL] * 2 + [(4, 26, 2)] * 22, id="a tenth, once work came in"
         ),
         pytest.param([USUAL, (4, 26, 2)], id="one slice, if there are fewer than ten"),
+        pytest.param([USUAL] * 2 + [None] * 10 + [(4, 46, 2)] * 28, id="not what comes after a pause"),
     ],
 )
 def test_a_recording_s_own_start_says_what_is_usual(show, minutes: list[tuple[int, int, int] | None]) -> None:
     view = show(meals(*minutes))
     view.locator("#slice").fill(str(len(minutes) - 1))
     assert marked(view)[0] == {"cook"}
+
+
+def test_a_place_that_got_much_faster_explains_no_delay() -> None:
+    assert explain(14, {"a": 9, "b": 8, "c": 7, "d": -10}) == {"a"}
 
 
 def test_what_is_usual_comes_from_the_same_slices_for_every_place(show, tmp_path: Path) -> None:
@@ -584,26 +589,37 @@ def test_what_is_usual_comes_from_the_same_slices_for_every_place(show, tmp_path
     )
 
 
-def test_a_place_is_not_blamed_for_calls_whose_work_is_still_going_on(show) -> None:
-    """From minute 10 on, five of six pieces get stuck at the front, after stock answered as fast as ever."""
+@pytest.mark.parametrize(
+    ("pieces", "front", "slow", "rest"),
+    [
+        pytest.param(6, 28, set(), "Where most of the extra 18 s went by can't be said.", id="far too much"),
+        pytest.param(3, 29, set(), "Where most of the extra 19 s went by can't be said.", id="over half"),
+        pytest.param(3, 30, {"front"}, "Most of the extra 20 s went by at front.", id="just half"),
+    ],
+)
+def test_a_place_is_not_blamed_for_calls_whose_work_is_still_going_on(
+    show, pieces: int, front: int, slow: set[str], rest: str
+) -> None:
+    """From minute 10 on, all but one of the pieces get stuck at the front, after stock answered as fast as
+    ever. The parts then add up to 5 s more than the whole for each piece that is stuck, and nobody is marked
+    if that is over half of the extra time."""
     visits, calls = [], []
     for minute in range(20):
-        for piece in range(6):
-            t, front = 60 * minute + piece, 10 if minute < 10 else 600 if piece else 28
+        for piece in range(pieces):
+            t, at_front = 60 * minute + piece, 10 if minute < 10 else 600 if piece else front
             visits += [
-                Visit("front", t, None, t + front + 5, "finished", on_calls=5),
+                Visit("front", t, None, t + at_front + 5, "finished", on_calls=5),
                 Visit("stock", t, None, t + 5, "finished", on_calls=0),
             ]
             calls.append(Call("front", "stock", t, 5))
     view = show(Recording(visits, calls, 0, 1200))
     view.locator("#slice").fill("10")
-    assert marked(view) == (set(), set())
+    assert marked(view)[0] == slow
     assert view.locator("#finding").inner_text() == (
-        "At 00:10:00, work took 33 s on average from start to finish. Usual is 15 s. "
-        "Where most of the extra 18 s went by can't be said."
+        f"At 00:10:00, work took {front + 5} s on average from start to finish. Usual is 15 s. {rest}"
     )
-    slow = shaded(view.locator("#charts .plot").first, 20)
-    assert slow == list(range(10, 20)), "the charts at the top say when work was slow, whoever is marked"
+    late = shaded(view.locator("#charts .plot").first, 20)
+    assert late == list(range(10, 20)), "the charts at the top say when work was slow, whoever is marked"
 
 
 def test_a_place_without_records_stands_out_with_all_of_its_callers_wait(show) -> None:

@@ -173,6 +173,12 @@ def until(moment: int, samples: dict[int, float]) -> dict[int, float]:
             [0.2, None, 0.5],
             id="a second pod joins",
         ),
+        pytest.param(
+            [({at: value for at, value in STEADY.items() if at != 7}, 0.2)],
+            [1, 1.8, 2],
+            [0.2] * 3,
+            id="a gap as long as a slice, where one sample is missing",
+        ),
         pytest.param([(STEADY, None)], [1, 1.8, 2], [None] * 3, id="no limit"),
     ],
 )
@@ -201,11 +207,11 @@ def test_work_done_is_the_cpu_time_used_and_work_available_is_the_cpu_limit(
 def test_a_place_whose_metrics_count_other_than_its_traces_is_printed_with_the_difference(
     recording, tmp_path, capsys
 ) -> None:
-    """Storage's second pod was first saved after it had answered its only request."""
+    """Encryption's counter started again. Storage's second pod was first saved after its only request."""
     counters = [
         series({-3: 0, 2: 1, 32: 1}, job="receiver", pod="receiver-0", status="500"),
         series({-3: 5, 2: 5, 32: 5}, job="receiver", pod="receiver-0", status="204"),
-        series({-3: 7, 2: 8, 32: 8}, job="encryption", pod="encryption-0", status="200"),
+        series({-3: 7, 2: 1, 32: 1}, job="encryption", pod="encryption-0", status="200"),
         series({-3: 9, 2: 9}, job="storage", pod="storage-0", status="204"),
         series({12: 1, 32: 1}, job="storage", pod="storage-1", status="204"),
     ]

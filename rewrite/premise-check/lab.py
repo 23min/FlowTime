@@ -87,7 +87,7 @@ def total(parts: list[float | None]) -> float | None:
 def add_cpu(places: Places, folder: Path) -> None:
     """Fill in the CPU time each place used in a slice, and the CPU cores its pods may use. Both are unknown
     in a slice that the samples of one of its pods cover only in part, as when a new pod takes over. A pod
-    may have worked for up to `APART` before its first sample and after its last."""
+    is taken to have worked for up to `APART` before its first sample and after its last."""
     limits = {
         of["pod"]: samples[-1][1] for of, samples in series(folder, "kube_pod_container_resource_limits")
     }
