@@ -6,6 +6,19 @@ parent: E-0027
 depends_on:
     - M-0073
 tdd: required
+acs:
+    - id: AC-1
+      title: Every place has a row that shows, slice by slice, how much time it adds
+      status: open
+    - id: AC-2
+      title: Unknown and no work look different from nothing wrong
+      status: open
+    - id: AC-3
+      title: Choosing a slice in the picture moves the whole page
+      status: open
+    - id: AC-4
+      title: The three recordings are looked at and the picture is judged
+      status: open
 ---
 ## Goal
 
@@ -22,6 +35,22 @@ Show a whole recording in one picture on the page: a row for each place, a cell 
 - No success criterion of `E-0027` asks for this picture. It answers the epic's risk that the page shows no more than the tools people already have.
 
 ## Acceptance criteria
+
+### AC-1 — Every place has a row that shows, slice by slice, how much time it adds
+
+The page has a row for every place and a cell for every slice, coloured by the time the place adds. **Pass criterion**: browser tests on made-up tables find the strongest colour only in the slow place's row and only while it is slow, also when its callers wait for it; two slow places give two such rows, and a recording where nothing changed is calm everywhere. **Edge cases**: a place that takes less time than usual is as calm as one that takes the usual; a recording that is slow from its first slice is coloured against a second recording. **Code references**: `page.py`; `page.html`; `test_page.py`.
+
+### AC-2 — Unknown and no work look different from nothing wrong
+
+A cell whose part of the time is unknown is hatched, and a slice in which no work was finished is left empty. **Pass criterion**: a browser test finds both, and neither has the colour of a calm cell. **Edge cases**: a place whose part is unknown in some slices only; a place whose usual part is unknown is hatched throughout. **Code references**: `page.py`; `page.html`; `test_page.py`.
+
+### AC-3 — Choosing a slice in the picture moves the whole page
+
+Clicking or dragging in the picture chooses a slice, as in the page's other charts, and an outline shows which one is chosen. Beside each row stand the place's part in that slice and its usual part. **Pass criterion**: a browser test clicks a cell and finds the slider, the map, the sentence at the top and the numbers beside the rows at that slice; moving the slider moves the outline. **Edge cases**: the first and the last slice; the width of a phone. **Code references**: `page.html`; `test_page.py`.
+
+### AC-4 — The three recordings are looked at and the picture is judged
+
+**Pass criterion**: this milestone's Validation records, for the shop's incident and both of the lab's recordings, the date, the FlowTime commit, what the picture shows, and what a plain chart of the time per piece of work at each place, as monitoring tools draw it, shows for the same tables. It ends with the maintainer's judgment whether the picture stays on the page. The criterion claims an observation and is met by the record.
 
 ## Constraints
 
