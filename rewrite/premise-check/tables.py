@@ -50,6 +50,11 @@ def add[T: (int, float)](total: T | None, part: T | None) -> T | None:
     return None if total is None or part is None else total + part
 
 
+def less(total: float | None, part: float | None) -> float | None:
+    """What is left of a total is unknown as soon as either is."""
+    return None if total is None or part is None else total - part
+
+
 def each(total: float | None, pieces: int | None) -> float | None:
     """The average per piece: unknown if either is, or if there are no pieces."""
     return total / pieces if total is not None and pieces else None
@@ -237,8 +242,5 @@ def lost_per_call(places: Places, links: Links) -> dict[str, list[float | None]]
     for place, calls in calls_to(links).items():
         waits = [each(call.time, call.answered) for call in calls]
         works = [each(row.time_inside, row.finished) for row in places.get(place, [])] or [None] * len(calls)
-        lost[place] = [
-            None if wait is None or work is None else wait - work
-            for wait, work in zip(waits, works, strict=True)
-        ]
+        lost[place] = [less(wait, work) for wait, work in zip(waits, works, strict=True)]
     return lost

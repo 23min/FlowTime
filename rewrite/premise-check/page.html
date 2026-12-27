@@ -13,13 +13,13 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #121314; --surface: #191919; --ink: #efefef; --muted: #a3a8ad; --rule: #33373b; --box: #26292d;
-    --line: #338ced; --flow: #67717c; --lost: #dc3c3d; --lost-ink: #ff8a8a;
+    --line: #338ced; --flow: #67717c; --lost-ink: #ff8a8a;
   }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
 main { max-width: 1120px; margin: 0 auto; padding: 32px 20px 64px; }
-h1 { font-size: 30px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; text-wrap: balance; }
+h1 { font-size: 30px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
 h2 { font-size: 17px; margin: 40px 0 4px; }
 p { margin: 0; max-width: 72ch; }
 .muted { color: var(--muted); }
@@ -28,7 +28,6 @@ p { margin: 0; max-width: 72ch; }
 .time output { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .time input { width: 100%; accent-color: var(--line); height: 24px; margin: 0; }
 #finding { font-size: 20px; line-height: 1.4; margin: 22px 0 20px; min-height: 3em; }
-#finding strong { font-weight: 700; }
 .charts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 14px 16px; min-width: 0; }
 .panel h3 { font-size: 13px; font-weight: 500; color: var(--muted); margin: 0; }
@@ -39,11 +38,11 @@ svg { display: block; width: 100%; height: auto; }
 svg text { fill: var(--ink); font: 12px system-ui, sans-serif; }
 svg .quiet { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .plot { cursor: ew-resize; touch-action: pan-y; }
-.series { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round;
-  vector-effect: non-scaling-stroke; }
+.series { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .span { fill: var(--lost); opacity: 0.12; }
-.cursor { stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.axis { stroke: var(--rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.cursor { stroke: var(--ink); }
+.axis { stroke: var(--rule); }
+.plot * { vector-effect: non-scaling-stroke; }
 .link { fill: none; stroke: var(--flow); }
 .head { fill: var(--flow); }
 .count { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
@@ -53,7 +52,6 @@ svg .quiet { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-
 .marked .head { fill: var(--lost); }
 .marked .box { stroke: var(--lost); stroke-width: 2.5; }
 svg .warning { fill: var(--lost-ink); font-weight: 650; }
-#map { min-width: 900px; }
 table { border-collapse: collapse; width: 100%; min-width: 860px; font-variant-numeric: tabular-nums; }
 th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
 th { font-size: 13px; font-weight: 500; color: var(--muted); vertical-align: bottom; }
@@ -76,7 +74,7 @@ dd { margin: 0; max-width: 72ch; }
 
   <div class="time">
     <output id="now" for="slice"></output>
-    <input id="slice" type="range" min="0" step="1" aria-label="Moment in the recording">
+    <input id="slice" type="range" autocomplete="off" aria-label="Moment in the recording">
   </div>
 
   <p id="finding" aria-live="polite"></p>
@@ -87,7 +85,7 @@ dd { margin: 0; max-width: 72ch; }
   <div class="panel wide"><svg id="map" role="img" aria-label="The places and the calls between them"></svg></div>
 
   <h2>What one call takes</h2>
-  <p class="muted">The callers' wait is made up of the three columns to its right.</p>
+  <p class="muted">Averages over the calls and the work that ended in the slice. The callers' wait is made up of the three columns to its right.</p>
   <div class="panel wide">
     <table id="places">
       <thead><tr><th>Place</th><th>Calls in<br>the slice</th><th>Callers wait</th><th>Its own<br>work</th><th>Waiting for<br>other places</th><th>Lost on<br>the way</th><th>Callers' wait over the recording,<br>each to its own height</th></tr></thead>
@@ -107,8 +105,9 @@ dd { margin: 0; max-width: 72ch; }
   <h2>What the words mean</h2>
   <dl>
     <dt>Lost on the way</dt><dd>How much longer callers wait for a place than the work there takes. The time goes by between the caller asking and the place noticing, or on the way back.</dd>
-    <dt>▲ and red</dt><dd>More than half of all the time spent in this slice is lost on the way to this place, on top of what was lost there at the start of the recording. The charts are shaded where this holds.</dd>
-    <dt>Unknown</dt><dd>The recording doesn't say. A place with a dashed outline keeps no records of its own, so only its callers' wait is known.</dd>
+    <dt>▲ and red</dt><dd>Of all the time that the work finished in this slice had taken, more than half was lost on the way to this place, beyond what was usual there at first. The charts are shaded where this holds.</dd>
+    <dt>Unknown</dt><dd>The recording doesn't say. A place with a dashed outline keeps no records of its own, so only the calls to it and its callers' wait are known.</dd>
+    <dt>–</dt><dd>No call or no work ended in this slice, so there is no average.</dd>
   </dl>
 </main>
 
@@ -128,30 +127,35 @@ function el(parent, name, attributes = {}, text) {
   return node;
 }
 
-/* A value that is missing or null is unknown. */
+/* A value that is missing or null is unknown. Where no work ended, an average is a dash instead of a number. */
 const digits = x => x.toLocaleString("en", Math.abs(x) < 10 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 0 });
 const count = n => n?.toLocaleString("en") ?? "unknown";
-const duration = s => s == null ? "unknown"
+const duration = s => s == null ? "unknown" : typeof s === "string" ? s
   : Math.abs(s) < 10 ? `${digits(1000 * s)} ms` : Math.abs(s) < 600 ? `${digits(s)} s` : `${digits(s / 60)} min`;
-const clock = i => new Date(1000 * facts.starts[i]).toISOString().slice(11, 19);
+const timeOfDay = moment => new Date(1000 * moment).toISOString().slice(11, 19);
+const day = (moment, style) => new Date(1000 * moment).toLocaleDateString("en-GB", { ...style, timeZone: "UTC" });
+const [from, to] = [facts.starts[0], facts.starts[last] + facts.seconds];
+const [firstDay, lastDay] = [from, to].map(moment => day(moment, { dateStyle: "long" }));
+/** When slice i starts, with the date if the recording covers more than one. */
+const clock = i => (firstDay === lastDay ? "" : `${day(facts.starts[i], { day: "numeric", month: "short" })}, `)
+  + timeOfDay(facts.starts[i]);
+const isNumber = v => typeof v === "number";
+/** The highest number among the values, and 0 if there is none. */
+const highest = values => values.reduce((most, value) => (value > most ? value : most), 0);
 function show(node, text) {
   node.textContent = text;
   node.classList.toggle("unknown", text === "unknown");
 }
 
-/** What a place spends on one piece of work itself, without waiting for other places. */
-const ownWork = (place, i) =>
-  place.work[i] == null || place.elsewhere[i] == null ? null : place.work[i] - place.elsewhere[i];
-
 /** A line over the whole recording, shaded where something stands out. Dragging over it moves the slider. */
 function plot(parent, values, shaded, width, height) {
   const svg = el(parent, "svg", { class: "plot", viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none" });
-  const top = Math.max(...values.filter(v => v !== null), 0) || 1;
+  const top = highest(values) || 1;
   const x = i => i / Math.max(last, 1) * width;
   const y = v => height - 2 - v / top * (height - 4);
   shaded.forEach((yes, i) => yes && el(svg, "rect", { class: "span", x: x(i - 0.5), width: x(1), y: 0, height }));
   el(svg, "line", { class: "axis", x1: 0, x2: width, y1: height - 0.5, y2: height - 0.5 });
-  const line = values.map((v, i) => v === null ? "" : values[i - 1] == null ? `M${x(i)} ${y(v)}h0` : `L${x(i)} ${y(v)}`);
+  const line = values.map((v, i) => !isNumber(v) ? "" : !isNumber(values[i - 1]) ? `M${x(i)} ${y(v)}h0` : `L${x(i)} ${y(v)}`);
   el(svg, "path", { class: "series", d: line.join("") });
   const cursor = el(svg, "line", { class: "cursor", y1: 0, y2: height });
   redraw.push(i => { cursor.setAttribute("x1", x(i)); cursor.setAttribute("x2", x(i)); });
@@ -168,7 +172,7 @@ function plot(parent, values, shaded, width, height) {
 /* The whole */
 const anywhere = facts.starts.map((_, i) => facts.places.some(place => place.standsOut[i]));
 for (const [title, values, format] of [
-  ["Time from start to finish", facts.whole.time, duration],
+  ["Average time from start to finish", facts.whole.time, duration],
   ["Work coming in during the slice", facts.whole.arrived, count],
   ["In progress at the end of the slice", facts.whole.inside, count],
 ]) {
@@ -176,9 +180,8 @@ for (const [title, values, format] of [
   el(panel, "h3", {}, title);
   const value = el(panel, "b");
   plot(panel, values, anywhere, 320, 90);
-  const known = values.filter(v => v !== null);
   const scale = el(panel, "div", { class: "scale" });
-  for (const text of [clock(0), known.length ? `highest ${format(Math.max(...known))}` : "", clock(last)]) el(scale, "span", {}, text);
+  for (const text of [clock(0), values.some(isNumber) ? `highest ${format(highest(values))}` : "", clock(last)]) el(scale, "span", {}, text);
   redraw.push(i => show(value, format(values[i])));
 }
 
@@ -189,36 +192,36 @@ for (const [column, height] of [...facts.places.map(p => p.at), ...facts.links.f
   (columns[column] ??= new Set()).add(height);
 const across = Object.keys(columns).length;
 const tallest = Math.max(...Object.values(columns).map(heights => heights.size));
-const [WIDTH, HEIGHT, BOX, TALL] = [1080, 68 * tallest, 176, 46];
+const [BOX, TALL] = [176, 46];
+const [WIDTH, HEIGHT] = [Math.max(1080, across * (BOX + 60)), 68 * tallest];
+map.style.minWidth = `${WIDTH / 1.2}px`;
 map.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
 const spot = ([column, height]) =>
   [across > 1 ? BOX / 2 + 2 + column * (WIDTH - BOX - 4) / (across - 1) : WIDTH / 2, height * HEIGHT];
-const busiest = Math.max(...facts.links.flatMap(link => link.calls), 1);
+const busiest = highest(facts.links.map(link => highest(link.calls)));
 
 for (const link of facts.links) {
   const target = facts.places.find(place => place.name === link.to);
   const together = facts.links.filter(other => other.to === link.to).sort((a, b) => a.path.at(-2)[1] - b.path.at(-2)[1]);
   const aside = (together.indexOf(link) - (together.length - 1) / 2) * Math.min(15, TALL / together.length);
   const group = el(map, "g", { "data-from": link.from, "data-to": link.to });
-  let [x, y] = spot(link.path[0]);
-  x += BOX / 2;
+  const points = link.path.map(spot);
+  points.at(-1)[0] -= 9;  // room for the arrow's head
+  points.at(-1)[1] += aside;
+  let [x, y] = points[0];
   let d = `M${x} ${y}`;
-  link.path.slice(1).forEach((point, n) => {
-    const end = n === link.path.length - 2;
-    const [middle, height] = spot(point);
-    const [toX, toY] = [middle - BOX / 2 - (end ? 9 : 0), height + (end ? aside : 0)];
-    d += `C${(x + toX) / 2} ${y} ${(x + toX) / 2} ${toY} ${toX} ${toY}`;
-    if (!end) d += `h${BOX}`;
-    [x, y] = [end ? toX : toX + BOX, toY];
-  });
+  for (const [toX, toY] of points.slice(1)) {  // along the box or past it, then a curve to the next one
+    const half = (x + toX) / 2;
+    d += `H${x + BOX / 2}C${half} ${y} ${half} ${toY} ${toX - BOX / 2} ${toY}`;
+    [x, y] = [toX, toY];
+  }
+  x -= BOX / 2;
   const line = el(group, "path", { class: "link", d });
   el(group, "path", { class: "head", d: `M${x - 1} ${y - 5}l10 5l-10 5z` });
   const label = el(group, "text", { class: "quiet count", x: x - 6, y: y - 4, "text-anchor": "end" });
-  const hint = el(group, "title");
   redraw.push(i => {
     line.setAttribute("stroke-width", link.calls[i] ? 1 + 5 * Math.sqrt(link.calls[i] / busiest) : 0.5);
     show(label, count(link.calls[i]));
-    hint.textContent = `${link.from} asks ${link.to}: ${label.textContent} calls in the slice, and a wait of ${duration(link.wait[i])} for each`;
     group.classList.toggle("marked", target.standsOut[i]);
   });
 }
@@ -233,12 +236,12 @@ for (const place of facts.places) {
     group.classList.toggle("marked", place.standsOut[i]);
     note.classList.toggle("warning", place.standsOut[i]);
     note.textContent = place.standsOut[i] ? `▲ ${duration(place.lost[i])} lost per call`
-      : place.records ? `own work ${duration(ownWork(place, i))}` : "keeps no records";
+      : place.records ? `own work ${duration(place.own[i])}` : "keeps no records";
   });
 }
 
 /* The tables */
-for (const place of [...facts.places].sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1])) {
+for (const place of facts.places) {
   const row = el(document.querySelector("#places tbody"), "tr", { "data-place": place.name });
   const [name, calls, wait, own, elsewhere, lost, chart] =
     ["name", "calls", "wait", "own", "elsewhere", "lost", "chart"].map(column => el(row, "td", { class: column }));
@@ -248,7 +251,7 @@ for (const place of [...facts.places].sort((a, b) => a.at[0] - b.at[0] || a.at[1
     name.textContent = (place.standsOut[i] ? "▲ " : "") + place.name;
     show(calls, count(place.calls[i]));
     show(wait, place.asked ? duration(place.wait[i]) : "nobody asks it");
-    show(own, duration(ownWork(place, i)));
+    show(own, duration(place.own[i]));
     show(elsewhere, duration(place.elsewhere[i]));
     show(lost, place.asked ? duration(place.lost[i]) : "");
   });
@@ -264,12 +267,14 @@ const finding = document.getElementById("finding");
 redraw.push(i => {
   const say = (text, tag = "span") => el(finding, tag, {}, text);
   finding.textContent = "";
-  if (facts.whole.time[i] === null) return say(`At ${clock(i)}, the recording doesn't say how long work took.`);
+  const time = facts.whole.time[i];
+  if (time === null) return say(`At ${clock(i)}, the recording doesn't say how long work took.`);
+  if (!isNumber(time)) return say(`At ${clock(i)}, no work was finished.`);
   say(`At ${clock(i)}, work took `);
-  say(duration(facts.whole.time[i]), "strong");
-  say(" from start to finish. ");
+  say(duration(time), "strong");
+  say(" on average from start to finish. ");
   const place = facts.places.find(place => place.standsOut[i]);
-  if (!place) return say("No place stands out compared with the start of the recording.");
+  if (!place) return say("As far as the recording tells, no more than half of that was lost on the way to any one place, beyond what was usual at first.");
   say("Most of that is lost on the way to ");
   say(place.name, "strong");
   say(`: callers wait ${duration(place.wait[i])} for a call, and the work there takes ${duration(place.work[i])}.`);
@@ -281,8 +286,8 @@ function move() {
   slider.setAttribute("aria-valuetext", clock(i));
   for (const draw of redraw) draw(i);
 }
-const day = new Date(1000 * facts.starts[0]).toLocaleDateString("en-GB", { dateStyle: "long", timeZone: "UTC" });
-document.getElementById("period").textContent = `${day}, ${clock(0)} to ${clock(last)} UTC, in slices of ${duration(facts.seconds)}.`;
+document.getElementById("period").textContent =
+  `${firstDay}, ${timeOfDay(from)} to ${lastDay === firstDay ? "" : `${lastDay}, `}${timeOfDay(to)} UTC, in slices of ${duration(facts.seconds)}.`;
 slider.max = last;
 slider.value = Math.max(anywhere.indexOf(true), 0);
 slider.addEventListener("input", move);

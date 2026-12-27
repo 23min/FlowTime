@@ -13,9 +13,10 @@ from graphlib import TopologicalSorter
 from pathlib import Path
 from statistics import mean, median
 
-from tables import Links, Places, add, calls_to, each, load, lost_per_call
+from tables import Link, Links, Places, add, calls_to, each, less, load, lost_per_call
 
 TEMPLATE = Path(__file__).with_name("page.html")
+NOTHING = "–"
 
 type Point = tuple[int, float]  # a column, counted from the left, and a height from 0 at the top to 1
 type Pair = tuple[str, str]
@@ -58,6 +59,31 @@ def layout(places: list[str], pairs: list[Pair]) -> tuple[dict[str, Point], dict
     }
 
 
+def average(total: float | None, pieces: int | None) -> float | str | None:
+    """What one piece of work took. None is unknown, and NOTHING means that there was no work to ask about."""
+    if pieces == 0:
+        return NOTHING
+    value = each(total, pieces)
+    # Rounding drops what adding fractions leaves behind, and adding 0.0 turns -0 into 0.
+    return None if value is None else round(value, 9) + 0.0
+
+
+def stands_out(lost: list[float | None], calls: list[Link], whole: list[float | None]) -> list[bool]:
+    """In which slices more than half of `whole`, the time that all finished work had taken, is lost on the
+    way to one place, on top of what was usual at first: the median over a tenth of the slices, the first in
+    which it is known.
+
+    Where callers don't wait for all the work, less than nothing is lost; that counts as nothing.
+    It goes wrong where work often finishes in a later slice than its calls, or makes several calls at once,
+    and where a place that others ask also takes in work of its own.
+    """
+    usual = max(0, median([x for x in lost if x is not None][: max(1, len(lost) // 10)] or [0]))
+    return [
+        loss is not None and bool(total) and (loss - usual) * call.answered > total / 2
+        for loss, call, total in zip(lost, calls, whole, strict=True)
+    ]
+
+
 def facts(places: Places, links: Links) -> dict:
     """What the page shows, slice by slice. None is unknown."""
     rows = next(iter((places | links).values()))
@@ -74,30 +100,24 @@ def facts(places: Places, links: Links) -> dict:
 
     whole, finished = coming_in("time_inside"), coming_in("finished")
 
-    def stands_out(place: str) -> list[bool]:
-        """Whether more than half of all the time spent in a slice is lost on the way to this place, on top of
-        what was usual at first: the median over a tenth of the slices, the first in which it is known."""
-        if place not in calls:
-            return [False] * len(rows)
-        usual = median([x for x in lost[place] if x is not None][: max(1, len(rows) // 10)] or [0])
-        return [
-            loss is not None and total is not None and (loss - usual) * call.answered > total / 2
-            for loss, call, total in zip(lost[place], calls[place], whole, strict=True)
-        ]
-
     def shown(place: str) -> dict:
-        own, asked = places.get(place), calls.get(place)
+        own, asked = places.get(place, []), calls.get(place, [])
+        ended = [row.finished for row in own] or [None] * len(rows)
         return {
             "name": place,
             "at": where[place],
-            "records": own is not None,
-            "asked": asked is not None,
-            "calls": [call.passed for call in asked] if asked else [row.arrived for row in own or []],
-            "wait": [each(call.time, call.answered) for call in asked or []],
-            "work": [each(row.time_inside, row.finished) for row in own or []],
-            "elsewhere": [each(row.time_calls, row.finished) for row in own or []],
-            "lost": lost.get(place, []),
-            "standsOut": stands_out(place),
+            "records": place in places,
+            "asked": place in calls,
+            "calls": [call.passed for call in asked] or [row.arrived for row in own],
+            "wait": [average(call.time, call.answered) for call in asked],
+            "work": [average(row.time_inside, row.finished) for row in own],
+            "own": [average(less(row.time_inside, row.time_calls), row.finished) for row in own],
+            "elsewhere": [average(row.time_calls, row.finished) for row in own],
+            "lost": [
+                NOTHING if 0 in (call.answered, n) else average(loss, 1)
+                for loss, call, n in zip(lost.get(place, []), asked, ended, strict=False)
+            ],
+            "standsOut": stands_out(lost[place], asked, whole) if asked else [False] * len(rows),
         }
 
     return {
@@ -106,16 +126,16 @@ def facts(places: Places, links: Links) -> dict:
         "whole": {
             "arrived": coming_in("arrived"),
             "inside": coming_in("inside"),
-            "time": [each(total, n) for total, n in zip(whole, finished, strict=True)],
+            "time": [average(total, n) for total, n in zip(whole, finished, strict=True)],
         },
-        "places": [shown(place) for place in where],
+        "places": [shown(place) for place in sorted(where, key=lambda place: where[place])],
         "links": [
             {
                 "from": sender,
                 "to": receiver,
                 "path": paths[sender, receiver],
                 "calls": [row.passed for row in link],
-                "wait": [each(row.time, row.answered) for row in link],
+                "wait": [average(row.time, row.answered) for row in link],
             }
             for (sender, receiver), link in links.items()
         ],
@@ -123,7 +143,7 @@ def facts(places: Places, links: Links) -> dict:
 
 
 def main(tables: Path, page: Path) -> None:
-    data = json.dumps(facts(*load(tables)), separators=(",", ":")).replace("<", "\\u003c")
+    data = json.dumps(facts(*load(tables)), separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
     page.write_text(TEMPLATE.read_text().replace("{{FACTS}}", data))
 
 
