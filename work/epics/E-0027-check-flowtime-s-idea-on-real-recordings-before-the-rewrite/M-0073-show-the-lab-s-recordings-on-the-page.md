@@ -134,7 +134,7 @@ What the page shows:
 What could not be worked out:
 
 - Why a service waited for its CPU in a given slice: the counters of stopped periods are saved 45 to 77 seconds apart. Over a whole recording, the receiver was stopped in 1,545 of 6,667 periods in the slow one and 361 of 6,684 in the steady one, storage in 1,168 of 6,639 and 180 of 6,684.
-- What slowed the first recording. The lab says that other containers were loading the machine, and nothing in the files shows it.
+- What slowed the first recording. The lab says the machine was busy: its 15-minute load average was 10.6 eight minutes after this recording, and 1.26 at the end of the steady one. Nothing in the files shows it.
 - What happened inside Vault, which keeps no traces.
 - CPU time in the first and last ten seconds, except the receiver's last ten in the steady recording, and for the fakes also from 40 to 60 seconds, when new pods took over.
 - The fakes' CPU limit in the steady recording from 10 to 40 seconds. Limits are saved every two minutes, and their first pods were gone before the first time. No requests came in then.
@@ -142,7 +142,7 @@ What could not be worked out:
 
 `lab.py` uses the traces, the count of requests answered, the processes' CPU time and the CPU limits. It leaves the other files alone; the stopped periods above were counted from them separately.
 
-**The answer to the lab** is this section, with `rewrite/lab-data-request.md` for what is wanted next.
+**The answer to the lab** is this section, with `rewrite/lab-data-request.md` for what is wanted next. The lab checked it on 2026-12-27, at `80388d50`, against its own report and the recordings. Requests, CPU time per request, shares of the limit, stopped periods and the missing first counts are the same, and average times are within 0.1 ms. It didn't check the results per slice.
 
 **The incident**: in the shop's recording the catalogue alone is marked in all 72 slices of the fault. Before it one slice is marked, for the cart.
 
