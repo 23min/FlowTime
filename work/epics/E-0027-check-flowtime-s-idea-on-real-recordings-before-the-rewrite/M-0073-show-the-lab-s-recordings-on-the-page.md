@@ -3,6 +3,8 @@ id: M-0073
 title: Show the lab's recordings on the page
 status: in_progress
 parent: E-0027
+depends_on:
+    - M-0078
 tdd: required
 acs:
     - id: AC-1
