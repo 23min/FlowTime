@@ -57,7 +57,7 @@ th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--ru
 th { font-size: 13px; font-weight: 500; color: var(--muted); vertical-align: bottom; }
 th:first-child, td:first-child { text-align: left; padding-left: 0; }
 td .plot { width: 220px; height: 30px; display: inline-block; vertical-align: middle; }
-tr.marked td:first-child, tr.marked .lost { color: var(--lost-ink); font-weight: 650; }
+tr.marked td:first-child { color: var(--lost-ink); font-weight: 650; }
 .unknown { color: var(--muted); font-style: italic; }
 details { margin-top: 16px; }
 summary { cursor: pointer; }
@@ -70,7 +70,8 @@ dd { margin: 0; max-width: 72ch; }
 <body>
 <main>
   <h1>Where the time went</h1>
-  <p class="muted"><span id="period"></span> Everything here is counted from a recording. Nothing is estimated, and what the recording doesn't say is shown as unknown.</p>
+  <p class="muted" id="period"></p>
+  <p class="muted">Everything here is counted from a recording. Nothing is estimated, and what the recording doesn't say is shown as unknown.</p>
 
   <div class="time">
     <output id="now" for="slice"></output>
@@ -81,14 +82,14 @@ dd { margin: 0; max-width: 72ch; }
   <div class="charts" id="charts"></div>
 
   <h2>Who asks whom</h2>
-  <p class="muted">Each box is a place where work is done. An arrow points at the place that is asked, is thicker when it is asked more often, and carries the number of calls in the slice.</p>
+  <p class="muted">Each box is a place where work is done, with its part of the average time from start to finish: how long its callers waited for it, less the time it waited for other places itself. Together the parts add up to that average, apart from work that was under way when the slice began or ended. An arrow points at the place that is asked, is thicker when it is asked more often, and carries the number of calls in the slice.</p>
   <div class="panel wide"><svg id="map" role="img" aria-label="The places and the calls between them"></svg></div>
 
   <h2>What one call takes</h2>
-  <p class="muted">Averages over the calls and the work that ended in the slice. The callers' wait is made up of the three columns to its right.</p>
+  <p class="muted">Averages over the calls and the work that ended in the slice. The callers' wait is made up of the time at the place itself, its waiting for other places, and the time lost on the way. How long the place worked is counted apart from these.</p>
   <div class="panel wide">
     <table id="places">
-      <thead><tr><th>Place</th><th>Calls in<br>the slice</th><th>Callers wait</th><th>Its own<br>work</th><th>Waiting for<br>other places</th><th>Lost on<br>the way</th><th>Callers' wait over the recording,<br>each to its own height</th></tr></thead>
+      <thead><tr><th>Place</th><th>Calls in<br>the slice</th><th>Callers wait</th><th>At the place<br>itself</th><th>Worked<br>on it</th><th>Waiting for<br>other places</th><th>Lost on<br>the way</th><th>Callers' wait over the recording,<br>each to its own height</th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
@@ -104,8 +105,9 @@ dd { margin: 0; max-width: 72ch; }
 
   <h2>What the words mean</h2>
   <dl>
+    <dt>Worked on it</dt><dd>The work a place did in the slice, such as the CPU time of a service, divided by the pieces it finished. If the time at the place itself is much longer, most of the rest was waiting. The time at the place itself can also be the shorter one, because a place works between its pieces too.</dd>
     <dt>Lost on the way</dt><dd>How much longer callers wait for a place than the work there takes. The time goes by between the caller asking and the place noticing, or on the way back.</dd>
-    <dt>▲ and red</dt><dd>Of all the time that the work finished in this slice had taken, more than half was lost on the way to this place, beyond what was usual there at first. The charts are shaded where this holds.</dd>
+    <dt>▲ and red</dt><dd>Work took more than twice as long as usual, and these are the fewest places that together explain more than half of the extra time. The charts are shaded where this holds.</dd>
     <dt>Unknown</dt><dd>The recording doesn't say. A place with a dashed outline keeps no records of its own, so only the calls to it and its callers' wait are known.</dd>
     <dt>–</dt><dd>No call or no work ended in this slice, so there is no average.</dd>
   </dl>
@@ -135,9 +137,11 @@ const duration = s => s == null ? "unknown" : typeof s === "string" ? s
 const timeOfDay = moment => new Date(1000 * moment).toISOString().slice(11, 19);
 const day = (moment, style) => new Date(1000 * moment).toLocaleDateString("en-GB", { ...style, timeZone: "UTC" });
 const [from, to] = [facts.starts[0], facts.starts[last] + facts.seconds];
-const [firstDay, lastDay] = [from, to].map(moment => day(moment, { dateStyle: "long" }));
+const longDay = moment => day(moment, { dateStyle: "long" });
+const period = (from, to) =>
+  `${longDay(from)}, ${timeOfDay(from)} to ${longDay(to) === longDay(from) ? "" : `${longDay(to)}, `}${timeOfDay(to)} UTC`;
 /** When slice i starts, with the date if the recording covers more than one. */
-const clock = i => (firstDay === lastDay ? "" : `${day(facts.starts[i], { day: "numeric", month: "short" })}, `)
+const clock = i => (longDay(from) === longDay(to) ? "" : `${day(facts.starts[i], { day: "numeric", month: "short" })}, `)
   + timeOfDay(facts.starts[i]);
 const isNumber = v => typeof v === "number";
 /** The highest number among the values, and 0 if there is none. */
@@ -235,16 +239,16 @@ for (const place of facts.places) {
   redraw.push(i => {
     group.classList.toggle("marked", place.standsOut[i]);
     note.classList.toggle("warning", place.standsOut[i]);
-    note.textContent = place.standsOut[i] ? `▲ ${duration(place.lost[i])} lost per call`
-      : place.records ? `own work ${duration(place.own[i])}` : "keeps no records";
+    note.textContent = (place.standsOut[i] ? "▲ " : "") + duration(place.part[i])
+      + (place.standsOut[i] ? `, usually ${duration(place.usual)}` : "") + (place.records ? "" : ", keeps no records");
   });
 }
 
 /* The tables */
 for (const place of facts.places) {
   const row = el(document.querySelector("#places tbody"), "tr", { "data-place": place.name });
-  const [name, calls, wait, own, elsewhere, lost, chart] =
-    ["name", "calls", "wait", "own", "elsewhere", "lost", "chart"].map(column => el(row, "td", { class: column }));
+  const [name, calls, wait, own, worked, elsewhere, lost, chart] =
+    ["name", "calls", "wait", "own", "worked", "elsewhere", "lost", "chart"].map(column => el(row, "td", { class: column }));
   if (place.asked) plot(chart, place.wait, place.standsOut, 220, 30);
   redraw.push(i => {
     row.classList.toggle("marked", place.standsOut[i]);
@@ -252,6 +256,7 @@ for (const place of facts.places) {
     show(calls, count(place.calls[i]));
     show(wait, place.asked ? duration(place.wait[i]) : "nobody asks it");
     show(own, duration(place.own[i]));
+    show(worked, duration(place.worked[i]));
     show(elsewhere, duration(place.elsewhere[i]));
     show(lost, place.asked ? duration(place.lost[i]) : "");
   });
@@ -272,12 +277,28 @@ redraw.push(i => {
   if (!isNumber(time)) return say(`At ${clock(i)}, no work was finished.`);
   say(`At ${clock(i)}, work took `);
   say(duration(time), "strong");
-  say(" on average from start to finish. ");
-  const place = facts.places.find(place => place.standsOut[i]);
-  if (!place) return say("As far as the recording tells, no more than half of that was lost on the way to any one place, beyond what was usual at first.");
-  say("Most of that is lost on the way to ");
-  say(place.name, "strong");
-  say(`: callers wait ${duration(place.wait[i])} for a call, and the work there takes ${duration(place.work[i])}.`);
+  say(` on average from start to finish. Usual is ${duration(facts.whole.usual)}.`);
+  if (!facts.whole.delayed[i]) return;
+  const list = (places, more) => {
+    for (const { type, value } of new Intl.ListFormat("en-GB").formatToParts(places.map(place => place.name))) {
+      say(value, type === "element" ? "strong" : "span");
+      const place = type === "element" && more && places.shift();
+      if (place) say(` (+${duration(place.part[i] - place.usual)})`);
+    }
+  };
+  const extra = duration(time - facts.whole.usual);
+  const slow = facts.places.filter(place => place.standsOut[i]);
+  if (slow.length) {
+    say(` Most of the extra ${extra} went by at `);
+    list(slow, true);
+    say(".");
+  } else say(` Where most of the extra ${extra} went by can't be said.`);
+  const unknown = facts.places.filter(place => place.part[i] === null || place.usual === null);
+  if (unknown.length) {
+    say(" Some of it can't be placed, because nothing says how much longer than usual it was at ");
+    list(unknown, false);
+    say(".");
+  }
 });
 
 function move() {
@@ -286,10 +307,10 @@ function move() {
   slider.setAttribute("aria-valuetext", clock(i));
   for (const draw of redraw) draw(i);
 }
-document.getElementById("period").textContent =
-  `${firstDay}, ${timeOfDay(from)} to ${lastDay === firstDay ? "" : `${lastDay}, `}${timeOfDay(to)} UTC, in slices of ${duration(facts.seconds)}.`;
+document.getElementById("period").textContent = `${period(from, to)}, in slices of ${duration(facts.seconds)}. `
+  + `Usual is the middle value over ${facts.second ? `a second recording, ${period(...facts.second)}` : "the first tenth of the recording"}.`;
 slider.max = last;
-slider.value = Math.max(anywhere.indexOf(true), 0);
+slider.value = facts.whole.time.indexOf(highest(facts.whole.time));  // the start, if no time is known
 slider.addEventListener("input", move);
 move();
 </script>
