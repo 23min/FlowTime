@@ -80,11 +80,19 @@ An empty cell in the tables is shown as unknown. **Pass criterion**: a browser t
 
 ## Release note
 
+No user-visible change: the page is part of the program for planning the rewrite, and FlowTime itself is untouched.
+
 ## Decisions made during implementation
 
 - (none)
 
 ## Validation
+
+- 2026-12-27, in this devcontainer: `uv run shop.py data/re2ob_productcatalogservice_delay_1 TABLES_FOLDER`, then `uv run page.py TABLES_FOLDER PAGE_FILE`, and the page opened in Chromium. Expected: the product catalogue and the arrows into it stand out in every slice of the fault, and nothing does before it. Observed: so in all 72 slices of the fault and in none of the 72 before it.
+- An independent calculation from the two files gives the numbers the page shows, in all 144 slices, and those for made-up tables with blanks, missing columns and empty slices.
+- `uv run pytest`: 172 passed, with the recordings and a browser present. `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check`: clean.
+- Bugs planted one at a time in a copy of `page.py`, `page.html` and `tables.py`: the tests catch all but one, which changes the order in which arrows reach a box.
+- Looked at in light and dark, at the width of a desktop and of a phone.
 
 ## Deferrals
 
@@ -92,4 +100,13 @@ An empty cell in the tables is shown as unknown. **Pass criterion**: a browser t
 
 ## Reviewer notes
 
-- (none)
+- The rule for what stands out is a choice, tried on this incident and on a made-up clinic: more than half of all the time spent in a slice is lost on the way to a place, beyond what was usual there at first. It says nothing about a place whose own work slows down, or whose loss is unknown.
+- That rule goes wrong where work often finishes in a later slice than its calls, or makes several calls at once.
+- Where a place that others ask also takes in work of its own, such as a pharmacy with referrals and walk-ins, the page is wrong: its averages mix the two, it can stand out without cause, and the work it takes in itself is missing from the whole. The tables show it, because more arrives at the place than it is asked for. In the incident no place does this.
+- Tables with a row for each `kind` of work are read as if every row were a slice of its own. No translator writes `kind`.
+- Places that ask each other in a circle, or themselves, can't be drawn: `layout` raises `graphlib.CycleError`.
+- A name too long for its box runs over it, and the counts run together where very many places ask the same one.
+- Declined: telling an arrow with no calls from one with an unknown number by more than its label, working out the map's size in Python instead of in the page, writing everything from one second up in seconds (in one unit, 1,147 ms and 203 ms are easier to compare), writing slices of a day in days instead of minutes, and saying in the sentence at the top how many calls one piece of work makes, which the map shows.
+- Left alone, because no recording in use shows it: `shop.py` adds up calls made at the same time, which would make a place's own work too small, and `tables.py` reads a time without a zone in the computer's own.
+- What this obliges later changes to do, until B2 replaces the page: keep Playwright and its browser installed, or the page's tests are skipped; change `page.py` and `page.html` together, since only the tests hold them to each other. Whoever closes a milestone of E-0027 checks that nothing was skipped. CI runs none of `premise-check`.
+- The last independent review of the whole change asked for changes. Each defect it found is fixed with a test, or named above as a limit; no reviewer has read those last fixes.
