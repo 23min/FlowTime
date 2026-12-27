@@ -25,7 +25,7 @@ acs:
       tdd_phase: done
     - id: AC-5
       title: The page names the places that explain a delay, also when there are several
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-6
       title: Both recordings are read and the lab gets its answer
