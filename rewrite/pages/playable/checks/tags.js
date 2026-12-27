@@ -1,0 +1,6 @@
+require('./shot.js')(async p=>{const ok=(n,c,x='')=>console.log(c?'ok  ':'FAIL',n,x);const w=+process.argv[2];await p.click('#layout-flow');
+ for(const k of ['checkout','calls','parcels','market'])for(const s of [0,1]){await p.click('#tune-'+k);if(s)await p.click('#size');await p.waitForTimeout(500);await p.evaluate(()=>{demo.T=190});await p.waitForTimeout(300);
+  const r=await p.evaluate(()=>{const L=demo.tags,B=['answers',...demo.model.order.map(n=>n.name)].map(n=>demo.at(n)),X=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;let bad=0;for(let i=0;i<L.length;i++){if(L[i].hide)continue;for(const b of B)if(X(L[i].q,b))bad++;for(let j=0;j<i;j++)if(!L[j].hide&&X(L[i].q,L[j].q))bad++}const edges=demo.model.order.reduce((s,n)=>s+n.edges.length,0);return{n:L.filter(t=>!t.key.endsWith('~')).length,edges,hidden:L.filter(t=>t.hide).map(t=>t.key),shared:L.filter(t=>!t.hide&&t.cost>=6).map(t=>t.key),bad}});
+  ok(`${w} ${k} ${await p.evaluate(()=>demo.small?'small':'full')}: a count for each of ${r.edges} lines, none covering anything`,r.n===r.edges&&!r.bad&&!r.hidden.length,(r.hidden.length?'hidden: '+r.hidden.join(' '):'')+(r.shared.length?' on another line: '+r.shared.join(' '):''));
+  if((k==='market'&&!s)||(k==='checkout'&&!s))await p.screenshot({path:`out/t-${k}-${w}.png`});if(s)await p.click('#size')}
+},{width:+process.argv[2],height:900});
