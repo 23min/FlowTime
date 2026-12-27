@@ -21,7 +21,7 @@ acs:
       title: The page names the places that explain a delay, also when there are several
       status: open
     - id: AC-6
-      title: The lab's first ramp folder is read and its report recorded
+      title: Both recordings are read and the lab gets its answer
       status: open
 ---
 ## Goal
@@ -60,7 +60,7 @@ From the first step, the reader yields each service's own time as step A3 define
 
 The reader reruns the request's checks 1 to 4 and 6 from the folder's files and reports check 5 as the manifest records it, each with its result and the numbers compared. **Pass criterion**: on a good fixture folder every rerun check passes, and for each rerun check a fixture folder built to break it fails that check alone. **Edge cases**: check 6 at its 2% bound; a manifest that records no check 5 is reported as missing it. **Code references**: `reader.py`; `test_reader.py`.
 
-### AC-6 — The lab's first ramp folder is read and its report recorded
+### AC-6 — Both recordings are read and the lab gets its answer
 
 The reader reads the lab's first ramp folder under `/workspaces/ProjectData/openshift-lab-dev/runs/`. **Pass criterion**: this milestone's Validation records the run id, the folder's path, each check's result, the per-step inputs, the date and the FlowTime commit that read it; openshift-lab's `M-0049` cites that record. The criterion claims an observation and is met by the record. **Edge cases**: a folder that fails a check is recorded as failing, with what failed, and the lab is told. **Code references**: `reader.py`.
 
