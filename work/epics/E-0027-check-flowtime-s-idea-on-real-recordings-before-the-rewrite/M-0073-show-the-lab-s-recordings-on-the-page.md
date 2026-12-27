@@ -106,11 +106,51 @@ A place's part of the time is how long its callers wait for it, less the time it
 
 ## Release note
 
+No user-visible change: the programs are part of planning the rewrite, and FlowTime itself is untouched.
+
 ## Decisions made during implementation
 
 - (none)
 
 ## Validation
+
+**The two recordings**, 2026-12-27, in this devcontainer. Read with `uv run lab.py RECORDING_FOLDER TABLES_FOLDER` at `7777e683`; drawn with `uv run page.py` at `48d98e7a`, the slow recording compared with the steady one, and opened in Chromium.
+
+| | `loadtest-20261226T102008Z` | `loadtest-20261227T103228Z` |
+| --- | --- | --- |
+| Requests read, none of them failed | 62,998 | 62,999 |
+| Average time per request, and in the slowest ten seconds | 54.8 ms, 251 ms | 9.5 ms, 13.5 ms |
+| CPU time per request at about 100 a second: receiver, storage, encryption | 1.94, 1.86, 1.50 ms | 1.82, 1.68, 1.36 ms |
+| Share of the CPU limit at about 100 a second: receiver, storage, encryption | 97%, 93%, 75% | 91%, 84%, 68% |
+| Requests in the traces but not in the metrics: fake-postgres, fake-blobstore, other places | 159, 22, 0 | 42, 66, 0 |
+| Slices with work, and those that took more than twice the usual time | 67, 63 | 67, 0 |
+
+What the page shows:
+
+- **The slow recording.** Usual, from the steady one, is 9.2 ms. Receiver and storage together explain the delay in 59 of the 63 slow slices, the receiver alone in 2, the receiver with encryption in 1, and encryption, storage and Vault in 1. In the slowest slice the receiver takes 119 ms of the 251 and works for 1.8 ms.
+- **The slow recording by itself.** Usual, from its own start, is 18.2 ms, because it was slow from early on. The page then marks 37 slices, 31 of them with receiver and storage.
+- **The steady recording.** Nothing is marked.
+
+What could not be worked out:
+
+- Why a service waited for its CPU in a given slice: the counters of stopped periods are saved 45 to 77 seconds apart. Over a whole recording, the receiver was stopped in 1,545 of 6,667 periods in the slow one and 361 of 6,684 in the steady one, storage in 1,168 of 6,639 and 180 of 6,684.
+- What slowed the first recording. The lab says that other containers were loading the machine, and nothing in the files shows it.
+- What happened inside Vault, which keeps no traces.
+- CPU time in the first and last ten seconds, except the receiver's last ten in the steady recording, and for the fakes also from 40 to 60 seconds, when new pods took over.
+- The fakes' requests before their new pods' counters were first saved. The numbers missing are exactly those first values.
+
+`lab.py` uses the traces, the count of requests answered, the processes' CPU time and the CPU limits. It leaves the other files alone; the stopped periods above were counted from them separately.
+
+**The answer to the lab** is this section, with `rewrite/lab-data-request.md` for what is wanted next.
+
+**The incident**: in the shop's recording the catalogue alone is marked in all 72 slices of the fault. Before it one slice is marked, for the cart.
+
+**The code**, at `48d98e7a`:
+
+- `uv run pytest`: 200 passed, with the shop's recording and a browser present. `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check`: clean.
+- A second program for the same rule, which shares only the reading of the tables with the page's, marks the same places in every slice of both recordings and of the incident.
+- Bugs planted one at a time in a copy of the programs: the tests catch all but two. One changes the order in which arrows reach a box, the other changes no result.
+- Looked at in light and dark, at the width of a desktop and of a phone.
 
 ## Deferrals
 
@@ -118,4 +158,8 @@ A place's part of the time is how long its callers wait for it, less the time it
 
 ## Reviewer notes
 
-- (none)
+- The parts are wrong for a place that asks several others at once or doesn't wait for their answer, and for one that others ask while it also takes in work of its own. No recording in use has such a place.
+- They add up to the time from start to finish, apart from work that crosses the edge of a slice: at most 2.9 ms per request in the slow recording.
+- "More than twice the usual" and "more than half of the extra time" are choices, tried on the incident, the two recordings and made-up tables.
+- `lab.py` takes one CPU limit per pod for a whole recording. A counter that starts again loses what it counted since the sample before, up to five seconds of CPU time; neither recording has one.
+- `lab.py` counts a span of any kind other than `Client` as work at its service. The recordings hold only `Client` and `Server` spans, and any other would show in the comparison with the metrics.
