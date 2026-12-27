@@ -48,7 +48,7 @@ Show, before the new repository or any Rust exists, what happened in a real inci
 |---|---|---|
 | How to compute the wait under a CPU limit | yes, for the lab's replay | the made-up service's milestone |
 | Whether FlowTime should take the number of arrivals as uncertain, although it is told it | yes, for the lab's replay | settled when M-0074 is rewritten |
-| When the lab records the same load twice, rising step by step | yes, for M-0076 and M-0074 | openshift-lab's `M-0043`, which plans such a run once; the second has to be asked for |
+| When the lab records the same load twice, rising step by step | yes, for M-0076 and M-0074 | the lab has agreed to record the pair; `rewrite/lab-data-request.md` says what it should hold |
 
 ## Risks
 
