@@ -21,7 +21,7 @@ acs:
       tdd_phase: red
     - id: AC-4
       title: The page shows how much of the time at a place was work
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-5
       title: The page names the places that explain a delay, also when there are several
