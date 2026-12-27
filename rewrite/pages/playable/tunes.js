@@ -1,4 +1,4 @@
-// Three invented systems. pos is where modules sit on a wide screen: layout belongs to the page, never to the score.
+// Invented systems. pos is where modules sit on a wide screen: layout belongs to the page, never to the score.
 const TUNES = {
   checkout: {
     start: { name: "pricing", key: "servers" }, title: "Web shop", unit: "orders", per: "a second", scale: [0, 3, 5, 7, 10], root: 50,
