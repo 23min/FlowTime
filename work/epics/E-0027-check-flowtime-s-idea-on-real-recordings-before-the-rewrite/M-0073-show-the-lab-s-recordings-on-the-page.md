@@ -6,7 +6,7 @@ parent: E-0027
 tdd: required
 acs:
     - id: AC-1
-      title: Each file is parsed by the format name its manifest gives
+      title: The lab's traces become the tables
       status: open
     - id: AC-2
       title: A step's counter increase spans its last samples before each end
@@ -40,7 +40,7 @@ A reader in `rewrite/premise-check/` turns a run's folder into the per-step inpu
 
 ## Acceptance criteria
 
-### AC-1 — Each file is parsed by the format name its manifest gives
+### AC-1 — The lab's traces become the tables
 
 The reader opens `manifest.json` and parses each file it names with the parser for that file's format name. **Pass criterion**: on a fixture folder holding one file of each format the request names, each file parses into its run record, series or spans. **Edge cases**: a missing `manifest.json`, a manifest format version other than the request's, and a format name with no parser each stop the read with an error naming the file and the cause. **Code references**: `rewrite/premise-check/reader.py`; `rewrite/premise-check/test_reader.py`.
 
