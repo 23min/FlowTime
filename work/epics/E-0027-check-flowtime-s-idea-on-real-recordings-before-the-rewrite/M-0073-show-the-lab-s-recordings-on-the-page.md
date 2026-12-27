@@ -26,7 +26,7 @@ acs:
     - id: AC-5
       title: The page names the places that explain a delay, also when there are several
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-6
       title: Both recordings are read and the lab gets its answer
       status: open
