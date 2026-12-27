@@ -12,14 +12,14 @@ Show, before the new repository or any Rust exists, what happened in a real inci
 - `rewrite/spec.md`, Stage A, is the plan this epic carries out. Step A3 holds the pass mark; the milestones cite it rather than restating it.
 - `rewrite/input-tables.md` defines FlowTime's own tables, with real rows from a bank's call centre, an online shop with a fault caused on purpose, and openshift-lab.
 - `rewrite/premise-check/service.py` computes services from the standard formulas, and `test_service.py` checks it.
-- openshift-lab saves copies of what it already records (`rewrite/lab-data-request.md`). They arrive in `/workspaces/ProjectData/openshift-lab-dev/runs/`, which this repository's devcontainer mounts read-only. The first one was recorded while the lab was idle.
+- openshift-lab saves copies of what it already records (`rewrite/lab-data-request.md`). They arrive in `/workspaces/ProjectData/openshift-lab-dev/runs/`, which this repository's devcontainer mounts read-only. Two of them were made under the same load, one steady and one slow in bursts.
 
 ## Scope
 
 - The incident: turn the online shop's recording into the input tables, and show it on one page.
 - The call centre: translate the calls into the input tables, teach the program that people give up waiting, judge January, and record the result.
 - The made-up service: imitate a service under a CPU limit, with arrivals, work and limit all chosen, and compute its wait correctly.
-- The lab: translate a recording made under load, replay a second recording, and record the verdict.
+- The lab: show two recordings made under load on the page, then replay one whose load rises step by step, and record the verdict.
 
 ## Out of scope
 
@@ -48,7 +48,7 @@ Show, before the new repository or any Rust exists, what happened in a real inci
 |---|---|---|
 | How to compute the wait under a CPU limit | yes, for the lab's replay | the made-up service's milestone |
 | Whether FlowTime should take the number of arrivals as uncertain, although it is told it | yes, for the lab's replay | settled when M-0074 is rewritten |
-| When the lab records a run under load, with traces | yes, for the lab's milestones | openshift-lab |
+| When the lab records the same load twice, rising step by step | yes, for M-0076 and M-0074 | openshift-lab's `M-0043`, which plans such a run once; the second has to be asked for |
 
 ## Risks
 
@@ -63,9 +63,9 @@ Show, before the new repository or any Rust exists, what happened in a real inci
 - `M-0077` — Turn a real incident into FlowTime's tables · depends on: —
 - `M-0078` — Show the incident on one page · depends on: `M-0077`
 - `M-0075` — Replay a bank's phone calls and judge the result · depends on: —
-- `M-0076` — Compute the wait under a CPU limit, checked on a made-up service; waits for the lab's recording · depends on: `M-0075`
-- `M-0073` — Read the lab's recordings; waiting for one made under load, and rewritten when it arrives · depends on: —
-- `M-0074` — Replay the lab's ramp and record the verdict; rewritten with it · depends on: `M-0073`, `M-0076`
+- `M-0076` — Compute the wait under a CPU limit, checked on a made-up service; waits for a recording whose load rises step by step · depends on: `M-0075`
+- `M-0073` — Show the lab's recordings on the page · depends on: `M-0078`
+- `M-0074` — Replay the lab's ramp and record the verdict; rewritten when that recording arrives · depends on: `M-0073`, `M-0076`
 
 ## References
 
