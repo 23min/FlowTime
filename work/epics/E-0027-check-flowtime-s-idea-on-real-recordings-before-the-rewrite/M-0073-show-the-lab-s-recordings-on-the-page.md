@@ -14,7 +14,7 @@ acs:
     - id: AC-2
       title: CPU time and CPU limit become work done and work available
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-3
       title: What the metrics and the traces both count is compared
       status: open
