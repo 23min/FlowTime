@@ -10,7 +10,7 @@ acs:
     - id: AC-1
       title: The lab's traces become the tables
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-2
       title: CPU time and CPU limit become work done and work available
       status: open
