@@ -8,7 +8,7 @@ import json
 import math
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
-from dataclasses import astuple, dataclass, fields
+from dataclasses import astuple, dataclass, fields, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -48,6 +48,11 @@ class Slice:
 def add[T: (int, float)](total: T | None, part: T | None) -> T | None:
     """A total is unknown as soon as one of its parts is."""
     return None if total is None or part is None else total + part
+
+
+def each(total: float | None, pieces: int | None) -> float | None:
+    """The average per piece: unknown if either is, or if there are no pieces."""
+    return total / pieces if total is not None and pieces else None
 
 
 def slices(visits: Iterable[Visit], start: float, seconds: float, count: int) -> list[Slice]:
@@ -183,7 +188,8 @@ def save(recording: Recording, seconds: float, folder: Path) -> None:
 
 
 def load(folder: Path) -> tuple[Places, Links]:
-    """Read slices.csv and links.csv. A column that is missing is unknown."""
+    """Read slices.csv and links.csv. An empty cell and a missing column are None, also where the types above
+    promise a number: they describe what `Recording` counts, and another source may know less."""
 
     def read[T: (Slice, Link)](
         name: str, keys: tuple[str, ...], row_type: type[T]
@@ -206,21 +212,33 @@ def load(folder: Path) -> tuple[Places, Links]:
     return dict(places), dict(links)
 
 
+def calls_to(links: Links) -> dict[str, list[Link]]:
+    """For each place that is called, all its callers' links added up."""
+    together: dict[str, list[Link]] = {}
+    for (_, receiver), rows in links.items():
+        so_far = together.get(receiver, [Link(row.start, row.seconds) for row in rows])
+        together[receiver] = [
+            replace(
+                a,
+                passed=add(a.passed, b.passed),
+                answered=add(a.answered, b.answered),
+                time=add(a.time, b.time),
+            )
+            for a, b in zip(so_far, rows, strict=True)
+        ]
+    return together
+
+
 def lost_per_call(places: Places, links: Links) -> dict[str, list[float | None]]:
     """For each place that is called, slice by slice: how much longer its callers wait for a call than its
     work takes. That time goes by on the way there and back, or before the place notices the call. These are
     averages, so a few callers who lose much look like many who lose little."""
-    calling: dict[str, list[list[Link]]] = defaultdict(list)
-    for (_, receiver), rows in links.items():
-        calling[receiver].append(rows)
-    lost: dict[str, list[float | None]] = {}
-    for receiver, callers in calling.items():
-        waits = [
-            (sum(link.answered for link in now), sum(link.time for link in now))
-            for now in zip(*callers, strict=True)
-        ]
-        lost[receiver] = [
-            waited / calls - row.time_inside / row.finished if row and calls and row.finished else None
-            for (calls, waited), row in zip(waits, places.get(receiver, [None] * len(waits)), strict=True)
+    lost = {}
+    for place, calls in calls_to(links).items():
+        waits = [each(call.time, call.answered) for call in calls]
+        works = [each(row.time_inside, row.finished) for row in places.get(place, [])] or [None] * len(calls)
+        lost[place] = [
+            None if wait is None or work is None else wait - work
+            for wait, work in zip(waits, works, strict=True)
         ]
     return lost
