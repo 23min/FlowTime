@@ -66,7 +66,7 @@ Beside the time a piece of work spends at a place, the page shows how long the p
 
 ### AC-5 — The page names the places that explain a delay, also when there are several
 
-A place's part of the time is how long its callers wait for it, less the time it waits for others. These parts add up to the time from start to finish, apart from work that crosses the edge of a slice. When that time is more than twice the usual, the page marks the fewest places that together explain more than half of the extra time. Usual is the middle value over a tenth of the recording's slices, the first in which work finished, or over a second recording if one is given. The same slices say what is usual for every place. **Pass criterion**: browser tests on made-up tables find one place marked when one is slow, two when two are, and none when nothing changed; a recording that is slow from its first slice has nothing marked by itself, and its slow place marked against a second recording; in the shop's incident, the catalogue is marked alone in every slice of the fault. **Edge cases**: a place that keeps no records has all of its callers' wait as its part, because nothing says whom it asked; a place whose part is unknown, or that the second recording doesn't have, is never marked, and the page says that some of the time can't be placed; nobody is marked in a slice where the parts add up to more than the whole by over half of the extra time, because calls ended there whose work did not. **Code references**: `page.py`; `page.html`; `test_page.py`.
+A place's part of the time is how long its callers wait for it, less the time it waits for others. These parts add up to the time from start to finish, apart from work that crosses the edge of a slice. When that time is more than twice the usual, the page marks the fewest places that together explain more than half of the extra time. Usual is the middle value over the first tenth of the recording, counted from the first slice in which work finished, or over a second recording if one is given. The same slices say what is usual for every place. **Pass criterion**: browser tests on made-up tables find one place marked when one is slow, two when two are, and none when nothing changed; a recording that is slow from its first slice has nothing marked by itself, and its slow place marked against a second recording; in the shop's incident, the catalogue is marked alone in every slice of the fault. **Edge cases**: a place that keeps no records has all of its callers' wait as its part, because nothing says whom it asked; a place whose part is unknown, or that the second recording doesn't have, is never marked, and the page says that some of the time can't be placed; nobody is marked in a slice where the parts add up to more than the whole by over half of the extra time, because calls ended there whose work did not. **Code references**: `page.py`; `page.html`; `test_page.py`.
 
 ### AC-6 — Both recordings are read and the lab gets its answer
 
@@ -114,7 +114,7 @@ No user-visible change: the programs are part of planning the rewrite, and FlowT
 
 ## Validation
 
-**The two recordings**, 2026-12-27, in this devcontainer. Read with `uv run lab.py RECORDING_FOLDER TABLES_FOLDER` and drawn with `uv run page.py`, both at `14c814fe`, the slow recording compared with the steady one, and opened in Chromium.
+**The two recordings**, 2026-12-27, in this devcontainer. Read with `uv run lab.py RECORDING_FOLDER TABLES_FOLDER` and drawn with `uv run page.py`, both at `fd24d0b3`, the slow recording compared with the steady one, and opened in Chromium.
 
 | | `loadtest-20261226T102008Z` | `loadtest-20261227T103228Z` |
 | --- | --- | --- |
@@ -146,12 +146,12 @@ What could not be worked out:
 
 **The incident**: in the shop's recording the catalogue alone is marked in all 72 slices of the fault. Before it one slice is marked, for the cart.
 
-**The code**, at `14c814fe`:
+**The code**, at `fd24d0b3`:
 
-- `uv run pytest`: 202 passed, with the shop's recording and a browser present. `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check`: clean.
+- `uv run pytest`: 207 passed, with the shop's recording and a browser present. `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check`: clean.
 - A reviewer's own count from the raw files gives the numbers in the tables, in every slice of both recordings.
 - A reviewer's own version of the rule, written from the text of M-0073/AC-5, marks the same places in every slice, except in one near-tie when the slow recording is taken by itself. In a browser, the page shows the numbers in the tables.
-- Bugs planted one at a time in a copy of the programs: the tests catch all but two. One changes the order in which arrows reach a box, the other changes no result.
+- Bugs planted one at a time in a copy of the programs, by the author and by reviewers: the tests catch all but a few. One of those changes the order in which arrows reach a box, one takes the first CPU limit saved instead of the last, and the others change no result.
 - Looked at in light and dark, at the width of a desktop and of a phone.
 
 ## Deferrals
@@ -162,11 +162,14 @@ What could not be worked out:
 
 - The parts are wrong for a place that asks several others at once or doesn't wait for their answer, for one that others ask while it also takes in work of its own, and for one that keeps no records though the calls it makes are known. No recording in use has such a place.
 - They differ from the time from start to finish, because of work that crosses the edge of a slice, by at most 2.9 ms per request in the slow recording, and by 77 ms of 1,163 in the incident.
+- Marking nobody when the parts add up to too much makes the page silent more often and wrong less often. A reviewer tried 240 made-up incidents with 2,179 slow slices: the page named a wrong place in 27 instead of 49, and was silent in 67 instead of 6. It is silent when calls last longer than a slice and work then queues at a later place.
 - The page says where the time went by, not why. If quick requests stop coming, the average rises and a place is marked although nothing got slower. If a place gets slower and its caller has only a few connections to it, the time goes by at the caller, which is marked.
-- "More than twice the usual" and "more than half of the extra time" are choices, tried on the incident, the two recordings and made-up tables.
+- "More than twice the usual", "more than half of the extra time" and marking nobody when the parts add up to too much are choices, tried on the incident, the two recordings and made-up tables.
 - `lab.py` takes one CPU limit per pod for a whole recording. A counter that starts again loses what it counted since the sample before, up to five seconds of CPU time; neither recording has one.
-- A pod is taken to have worked for up to five seconds before its first sample and after its last, so a slice next to a change of pods is unknown rather than too low.
+- CPU time at the edge of a slice is read off a straight line between two samples five seconds apart, so a slice's CPU time can be a little off.
+- A pod is taken to have worked for up to five seconds before its first sample and after its last, so a slice next to a change of pods is mostly unknown rather than too low. A pod that is first sampled later than that is missed until then: in the slow recording a new pod was listed 7 seconds before its first sample, which stood at 0.1 seconds of CPU time.
 - `lab.py` counts a span of any kind other than `Client` as work at its service. The recordings hold only `Client` and `Server` spans, and any other would show in the comparison with the metrics.
 - Before a third source is added: the page ignores a link's `waits`, so work that is handed over without waiting looks as if it ended there, and a translator that leaves out a column of `Slice` writes 0, which means none, where it should write unknown. No translator does either.
 - Declined: cutting the page tests for the parts adding up and for work longer than the time at the place, because they are the checks that M-0073/AC-5 and M-0073/AC-4 ask for; cutting the second recording's dates, because without them the page doesn't say what it was compared with.
-- What this obliges later changes to do: change `page.py` and `page.html` together, which only the tests check, until B2 replaces the page; keep the second ramp unopened until M-0074 records its verdict. `lab.py` reads the period from the lab's note and stops with an error if its wording changes, and it is `lab.py` that then has to follow.
+- What this obliges later changes to do: change `page.py` and `page.html` together, which only the tests check, until B2 replaces the page; keep the second ramp unopened until M-0074 opens it, once, for its verdict. `lab.py` reads the period from the lab's note and stops with an error if its wording changes, and it is `lab.py` that then has to follow.
+- The last independent review of the whole change asked for changes. Each defect it found is fixed with a test, or named above as a limit; no reviewer has read those last fixes.
