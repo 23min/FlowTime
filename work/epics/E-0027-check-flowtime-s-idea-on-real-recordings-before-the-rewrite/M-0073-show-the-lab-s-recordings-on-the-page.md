@@ -28,7 +28,7 @@ acs:
 ---
 ## Goal
 
-A reader in `rewrite/premise-check/` turns a run's folder into the per-step inputs step A3 of `rewrite/spec.md` lists and the lab's per-step latencies, and reruns the request's folder-based checks, so the replay reads the run as the lab exported it.
+Read openshift-lab's two recordings under load into FlowTime's tables, and show on the page why one was slower than the other. The page then also covers time that goes by inside a place, and names several places when no single one explains the delay. No model is involved.
 
 ## Closes
 
@@ -36,65 +36,66 @@ A reader in `rewrite/premise-check/` turns a run's folder into the per-step inpu
 
 ## Context
 
-- `rewrite/lab-data-request.md`, version 2, defines the folder, its format names and its checks; step A3 defines each input the reader computes.
-- `rewrite/premise-check/` holds step A2's program and its tests, set up with uv, Ruff, ty and pytest.
-- Until the lab's first folder lands, fixture folders stand in, shaped from Prometheus's documented answer format, the run record that openshift-lab's `loadtest/post.js` writes, and the span layout openshift-lab reads at the start of its `M-0048`.
+- The recordings are `loadtest-20261226T102008Z`, which was slow in bursts, and `loadtest-20261227T103228Z`, which was steady. Both had the same load: a minute at 50 requests a second, then ten at 100. Each holds the lab's metrics and every trace; its `README.md` says what each file is.
+- The page of M-0078 marks a place only when time is lost on the way to it. In the slow recording most of the extra time goes by inside the services, spread over several of them, so that page marks nothing.
+- Other containers were loading the machine during the slow recording, the lab says, and the files don't show that load. So the page can say where the time went by, and that load stays a likely cause, not a finding.
+- Traces say how long a request was at a place. Only the metrics say how much of that time the place was working.
 
 ## Acceptance criteria
 
 ### AC-1 — The lab's traces become the tables
 
-The reader opens `manifest.json` and parses each file it names with the parser for that file's format name. **Pass criterion**: on a fixture folder holding one file of each format the request names, each file parses into its run record, series or spans. **Edge cases**: a missing `manifest.json`, a manifest format version other than the request's, and a format name with no parser each stop the read with an error naming the file and the cause. **Code references**: `rewrite/premise-check/reader.py`; `rewrite/premise-check/test_reader.py`.
+A translator turns each request a service handled into a visit, and each call it made into a call. **Pass criterion**: a small folder in the lab's layout gives the visits and calls it was written with. **Edge cases**: a time written as `752.3000` is 752 ms and 3,000 ns; a place that is called but keeps no traces appears with its own values unknown. **Code references**: `rewrite/premise-check/lab.py`; `test_lab.py`.
 
 ### AC-2 — CPU time and CPU limit become work done and work available
 
-The reader cuts the run into the steps the run record's start and stages give, and takes a counter's increase over a step as step A3 defines it. **Pass criterion**: for a fixture counter with known samples, each step's increase equals the difference between its last samples at or before the step's two ends. **Edge cases**: a sample exactly at a step's end counts for that end; no sample at or before a step's start, and a counter that falls, each stop the read with an error naming the series and the time. **Code references**: `reader.py`; `test_reader.py`.
+`worked` is the CPU time a place used in a slice, and `servers` its CPU limit in cores. **Pass criterion**: a counter with known values gives known amounts per slice. **Edge cases**: a slice the samples don't cover is unknown; a counter that starts again in a new pod never gives a negative amount. **Code references**: `lab.py`; `test_lab.py`.
 
 ### AC-3 — What the metrics and the traces both count is compared
 
-Per step and service, the reader yields the inputs step A3 lists, each computed as step A3 defines it from the increases of AC-2, and the lab's mean latency, which step A3's criteria compare with. **Pass criterion**: on a fixture folder whose counters rise at known rates, each value equals the one those rates give; the CPU limits equal the manifest's configuration. **Edge cases**: a step in which a service completes no request yields no mean latency and no CPU per request for it, rather than a division by zero. **Code references**: `reader.py`; `test_reader.py`.
+The translator prints, for each place, the requests in the traces and in the metrics. **Pass criterion**: on a small folder where the two differ, the difference is printed for that place and for no other. **Edge cases**: a new pod's counter whose first saved value is above zero misses the requests before it. **Code references**: `lab.py`; `test_lab.py`.
 
 ### AC-4 — The page shows how much of the time at a place was work
 
-From the first step, the reader yields each service's own time as step A3 defines it, its mean from the metrics and its spread from the sampled spans, and the call order the spans give. **Pass criterion**: on a fixture folder whose spans have known durations, the spread equals the squared coefficient of variation of those spans' own durations, and the call order equals the fixture's. **Edge cases**: a server span whose client spans overlap is reported, since rule 8 assumes calls in order; a trace missing a hop is left out of the spread. **Code references**: `reader.py`; `test_reader.py`.
+Beside the time a piece of work spends at a place, the page shows how long the place worked on it, `worked` divided by `finished`. **Pass criterion**: a browser test compares both with the tables. **Edge cases**: unknown work looks unknown; work can be longer than the time at the place, because a service also uses CPU outside its requests, so the page shows both and subtracts nothing. **Code references**: `page.py`; `page.html`; `test_page.py`.
 
 ### AC-5 — The page names the places that explain a delay, also when there are several
 
-The reader reruns the request's checks 1 to 4 and 6 from the folder's files and reports check 5 as the manifest records it, each with its result and the numbers compared. **Pass criterion**: on a good fixture folder every rerun check passes, and for each rerun check a fixture folder built to break it fails that check alone. **Edge cases**: check 6 at its 2% bound; a manifest that records no check 5 is reported as missing it. **Code references**: `reader.py`; `test_reader.py`.
+A place's part of the time is how long its callers wait for it, less the time it waits for others. These parts add up to the time from start to finish, apart from work that crosses the edge of a slice. When that time is more than twice the usual, the page marks the fewest places that together explain more than half of the extra time. Usual is the middle value over the first tenth of the recording, or over a second recording if one is given. **Pass criterion**: browser tests on made-up tables find one place marked when one is slow, two when two are, and none when nothing changed; a recording that is slow from its first slice has nothing marked by itself, and its slow place marked against a second recording; in the shop's incident, the catalogue is marked alone in every slice of the fault. **Edge cases**: a place that keeps no records has all of its callers' wait as its part, because nothing says whom it asked; a place whose part is unknown, or that the second recording doesn't have, is never marked, and the page says that some of the time can't be placed. **Code references**: `page.py`; `page.html`; `test_page.py`.
 
 ### AC-6 — Both recordings are read and the lab gets its answer
 
-The reader reads the lab's first ramp folder under `/workspaces/ProjectData/openshift-lab-dev/runs/`. **Pass criterion**: this milestone's Validation records the run id, the folder's path, each check's result, the per-step inputs, the date and the FlowTime commit that read it; openshift-lab's `M-0049` cites that record. The criterion claims an observation and is met by the record. **Edge cases**: a folder that fails a check is recorded as failing, with what failed, and the lab is told. **Code references**: `reader.py`.
+**Pass criterion**: this milestone's Validation records for each recording its name, the date, the FlowTime commit, what was read, what could not be worked out and what the page shows. The lab gets all but the last as soon as the translator is committed, because openshift-lab's `M-0049` waits for it. The criterion claims an observation and is met by the record.
 
 ## Constraints
 
-- Standard library only at run time.
-- The reader never writes into a run's folder.
+- Standard library only at run time. The recordings are only read, and nothing of them is committed.
+- Everything after the translator reads only the tables. Nothing in the page names the lab.
 
 ## Design notes
 
-- One parser per format name, chosen by the manifest; each yields plain series, spans or the run record, so the computations never see a source's format.
-- The rewrite's step B1 checks its Rust readers against this reader (`rewrite/spec.md`, B1).
+- This rule replaces M-0078's, which marks a place only for time lost on the way to it. In the shop's incident it also points at the cart in one slice before the fault, when pages took 185 ms instead of about 75 and the cart caused most of that. Step A1 of `rewrite/spec.md` says the page points at no place before the fault, so that sentence changes with it.
+- Why a place had to wait for its CPU, such as being stopped by its limit, has no column in the tables. The lab samples it about once a minute, too rarely for ten-second slices. The answer to the lab says so.
 
 ## Surfaces touched
 
-- `rewrite/premise-check/reader.py`, `test_reader.py` and a `fixtures/` folder, all new.
+- `rewrite/premise-check/lab.py` and `test_lab.py`, new; `page.py`, `page.html` and `test_page.py`.
+- `rewrite/spec.md`, step A1.
 
 ## Out of scope
 
-- Replaying and judging: the next milestone.
-- Parsers for formats the request does not name.
+- Computing the wait with a formula, and judging it. These recordings have two levels of load, and the receiver is above 90% of its limit at the higher one, where step A3 doesn't judge.
+- Two recordings side by side on one page.
 
 ## Dependencies
 
-- Step A2's program, on main.
-- The span layout openshift-lab reads at the start of its `M-0048`, for AC-4.
-- The lab's first ramp folder, for AC-6.
+- M-0078, for the page.
 
 ## References
 
-- `rewrite/spec.md`: Stage A, steps A1 and A3; rule 8.
-- `rewrite/lab-data-request.md`, version 2.
+- `rewrite/spec.md`: Stage A, step A1.
+- `rewrite/input-tables.md`: the tables, and how the lab's recording fills them.
+- `rewrite/lab-data-request.md`: what the lab saves.
 
 ---
 
