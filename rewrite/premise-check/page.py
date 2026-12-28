@@ -163,16 +163,20 @@ def facts(places: Places, links: Links, second: tuple[Places, Links] | None = No
     extra = [less(number(time), normal) for time in whole]
     delayed = [x is not None and normal is not None and x > normal for x in extra]
 
-    def standing_out(i: int) -> set[str]:
-        time, more = number(whole[i]), extra[i]
-        part = {place: number(parts[place][i]) for place in where}
-        if time is None or more is None or not delayed[i]:
-            return set()
-        if sum(x for x in part.values() if x is not None) > time + more / 2:
-            return set()
-        return explain(more, {place: less(part[place], normally[place]) for place in where})
+    def added(i: int) -> dict[str, float | None]:
+        """How much longer than usual each place took in slice i. It is unknown for all of them if their parts
+        add up to more than the whole by over half of the extra time, or of the usual time if that is more."""
+        time, part = number(whole[i]), {place: number(parts[place][i]) for place in where}
+        known = sum(x for x in part.values() if x is not None)
+        # The averages are rounded, and to a millionth of a second their errors don't add up to anything.
+        if time is None or normal is None or round(known - time - max(time - normal, normal) / 2, 6) > 0:
+            return dict.fromkeys(where)
+        return {place: less(part[place], normally[place]) for place in where}
 
-    slow = [standing_out(i) for i in range(len(rows))]
+    more = [added(i) for i in range(len(rows))]
+    slow = [
+        explain(x, now) if x and late else set() for x, now, late in zip(extra, more, delayed, strict=True)
+    ]
 
     def shown(place: str) -> dict:
         own, asked = places.get(place, []), calls.get(place, [])
@@ -185,6 +189,7 @@ def facts(places: Places, links: Links, second: tuple[Places, Links] | None = No
             "calls": [call.passed for call in asked] or [row.arrived for row in own],
             "part": parts[place],
             "usual": normally[place],
+            "extra": [now[place] for now in more],
             "standsOut": [place in now for now in slow],
             "wait": [average(call.time, call.answered) for call in asked],
             "own": [average(less(row.time_inside, row.time_calls), row.finished) for row in own],
