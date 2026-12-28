@@ -14,6 +14,7 @@ acs:
     - id: AC-2
       title: Unknown and no work look different from nothing wrong
       status: open
+      tdd_phase: red
     - id: AC-3
       title: Choosing a slice in the picture moves the whole page
       status: open
