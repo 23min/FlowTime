@@ -1,0 +1,3 @@
+require('./shot.js')(async p=>{const say=()=>p.locator('#say').textContent();await p.click('#tour');await p.waitForTimeout(1200);console.log('sound',await p.locator('#sound').textContent(),'|',await say());
+await p.evaluate(()=>{demo.T=276});await p.waitForTimeout(700);console.log(await say());await p.evaluate(()=>{demo.T=304});await p.waitForTimeout(1500);console.log(await say(),await p.evaluate(()=>[demo.ti,demo.out.lost,demo.cm.getValue().match(/limit\(.*?\)/)[0]]));
+await p.evaluate(()=>{demo.T=262});await p.waitForTimeout(700);console.log(await say());await p.evaluate(()=>{demo.T=358});await p.waitForTimeout(900);console.log(await p.locator('#tour').textContent(),'|',await say());});

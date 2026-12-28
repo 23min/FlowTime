@@ -27,6 +27,7 @@ Published as private claude.ai artifacts; others can open them only once they ar
 | Building Blocks | https://claude.ai/artifact/PwGNkMKjdG8Kb7C2pySafj | `pages/building-blocks/` |
 | Census Engine | https://claude.ai/artifact/4VE6Fo381wjFxvtJwojnvm | `pages/census-engine/` |
 | Derived Models | https://claude.ai/artifact/HNqTFgnjGuhE8S3buNRnFd | `pages/derived-models/` |
+| Playable FlowTime | https://claude.ai/artifact/VWo3119nXuLZEQr9AKEtXp | `pages/playable/`: an experiment in showing flow, on a toy engine of its own and made-up systems. It needs no build; `checks/run.sh` checks it in a browser |
 
 `node pages/<page>/build.cjs` writes the page into `pages/out/`, which git ignores; each build links to the published artifacts by default. The Census Engine and Derived Models builds draw their figures from `data.json`, which `node pages/<page>/gen.js` regenerates from the toy model in `evidence/toy/`. Census Engine's `data.json` also records run times, which differ on every run.
 

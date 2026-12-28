@@ -1,0 +1,4 @@
+require('./shot.js')(async p=>{const ok=(n,c,x='')=>console.log(c?'ok  ':'FAIL',n,x);const v=()=>p.evaluate(()=>demo.cm.getValue());
+ await p.evaluate(()=>{const i=demo.cm.getValue().indexOf('"gateway"');demo.cm.replaceRange('"gateway and a typing error"',demo.cm.posFromIndex(i),demo.cm.posFromIndex(i+9))});const bad=await v();
+ for(const type of ['toggle','cut','jack']){const h=await p.evaluate(t=>{const h=demo.hits.find(h=>h.type===t&&(t!=='toggle'||(h.name==='pricing'&&h.fn==='breaker')));return h&&[(h.x+h.w/2)*demo.scale,(h.y+h.h/2)*demo.scale]},type);if(!h)continue;const B=await p.locator('#patch').boundingBox();await p.mouse.click(B.x+h[0],B.y+h[1]);await p.waitForTimeout(100);ok(`with a typing error in the score, a click on a ${type} leaves the score alone`,await v()===bad);if(await v()!==bad)console.log((await v()).split('\n').slice(3,16).join('\n'));await p.evaluate(b=>demo.cm.setValue(b),bad)}
+});
