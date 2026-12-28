@@ -66,6 +66,7 @@ Show, before the new repository or any Rust exists, what happened in a real inci
 - `M-0076` — Compute the wait under a CPU limit, checked on a made-up service; waits for a recording whose load rises step by step · depends on: `M-0075`
 - `M-0073` — Show the lab's recordings on the page · depends on: `M-0078`
 - `M-0079` — Show where a recording's extra time went in one picture · depends on: `M-0073`
+- `M-0080` — Explore a recording with the drawings of the experiment page · depends on: `M-0079`
 - `M-0074` — Replay the lab's ramp and record the verdict; rewritten when that recording arrives · depends on: `M-0073`, `M-0076`
 
 ## References
