@@ -1,7 +1,7 @@
 ---
 id: M-0080
 title: Explore a recording with the drawings of the experiment page
-status: draft
+status: in_progress
 parent: E-0027
 depends_on:
     - M-0079
