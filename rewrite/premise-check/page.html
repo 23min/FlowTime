@@ -8,12 +8,12 @@
 :root {
   color-scheme: light dark;
   --page: #f6f7f8; --surface: #ffffff; --ink: #191919; --muted: #5f6368; --rule: #dfe2e5; --box: #eef1f4;
-  --line: #257de0; --flow: #9aa5b1; --lost: #dc3c3d; --lost-ink: #b32425;
+  --line: #257de0; --flow: #9aa5b1; --calm: #dbe1e6; --lost: #dc3c3d; --lost-ink: #b32425;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #121314; --surface: #191919; --ink: #efefef; --muted: #a3a8ad; --rule: #33373b; --box: #26292d;
-    --line: #338ced; --flow: #67717c; --lost-ink: #ff8a8a;
+    --line: #338ced; --flow: #67717c; --calm: #363c42; --lost-ink: #ff8a8a;
   }
 }
 * { box-sizing: border-box; }
@@ -37,12 +37,15 @@ p { margin: 0; max-width: 72ch; }
 svg { display: block; width: 100%; height: auto; }
 svg text { fill: var(--ink); font: 12px system-ui, sans-serif; }
 svg .quiet { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.plot { cursor: ew-resize; touch-action: pan-y; }
+.plot, .cells { cursor: ew-resize; touch-action: pan-y; }
 .series { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .span { fill: var(--lost); opacity: 0.12; }
+.cells { height: 22px; overflow: visible; }
+.cells, .hatched { background: linear-gradient(-45deg, var(--flow) 12.5%, transparent 12.5% 50%, var(--flow) 50% 62.5%, transparent 62.5%) 0 0 / 8px 8px; }
+.chosen { fill: none; stroke: var(--ink); stroke-width: 2; pointer-events: none; }
 .cursor { stroke: var(--ink); }
 .axis { stroke: var(--rule); }
-.plot * { vector-effect: non-scaling-stroke; }
+.plot *, .cells * { vector-effect: non-scaling-stroke; }
 .link { fill: none; stroke: var(--flow); }
 .head { fill: var(--flow); }
 .count { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
@@ -58,13 +61,28 @@ th { font-size: 13px; font-weight: 500; color: var(--muted); vertical-align: bot
 th:first-child, td:first-child { text-align: left; padding-left: 0; }
 td .plot { width: 220px; height: 30px; display: inline-block; vertical-align: middle; }
 tr.marked td:first-child { color: var(--lost-ink); font-weight: 650; }
+#picture { min-width: 0; }
+#picture td { border: 0; padding: 2px 0 2px 12px; }
+#picture th { padding: 0 0 4px 12px; }
+#picture :is(th, td):first-child { padding-left: 0; }
+#picture :is(th, td):nth-child(2) { width: 100%; }
+#picture .usual { color: var(--muted); }
+#scale { margin-top: 12px; max-width: none; font-size: 12px; color: var(--muted); }
+#scale, #scale span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; }
+#scale span { flex-wrap: nowrap; gap: 8px; white-space: nowrap; }
+#scale svg { flex: 0 1 110px; min-width: 0; height: 12px; }
+#scale i { width: 24px; height: 12px; border: 1px solid var(--rule); }
 .unknown { color: var(--muted); font-style: italic; }
 details { margin-top: 16px; }
 summary { cursor: pointer; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 10px 0 0; }
 dt { font-weight: 600; }
 dd { margin: 0; max-width: 72ch; }
-@media (max-width: 760px) { .charts { grid-template-columns: 1fr; } dl { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+  .charts, dl { grid-template-columns: 1fr; }
+  #picture tr { display: grid; grid-template-columns: 1fr auto auto; }
+  #picture :is(th, td):nth-child(2) { grid-area: 2 / 1 / 3 / 4; padding-left: 0; }
+}
 </style>
 </head>
 <body>
@@ -80,6 +98,16 @@ dd { margin: 0; max-width: 72ch; }
 
   <p id="finding" aria-live="polite"></p>
   <div class="charts" id="charts"></div>
+
+  <h2>Where and when work took longer</h2>
+  <p class="muted">A row for each place and a cell for each slice of the recording. The redder the cell, the more time each piece of finished work spent at that place, compared with usual. All rows share one scale.</p>
+  <div class="panel wide">
+    <table id="picture">
+      <thead><tr><th>Place</th><th><div class="scale"></div></th><th>In this slice</th><th>Usual</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="scale"></p>
+  </div>
 
   <h2>Who asks whom</h2>
   <p class="muted">Each box is a place where work is done, with its part of the average time from start to finish: how long its callers waited for it, or how long the work was there if nobody asks it, less the time it waited for other places itself. Together the parts add up to that average, apart from work that was under way when the slice began or ended. An arrow points at the place that is asked, is thicker when it is asked more often, and carries the number of calls in the slice.</p>
@@ -108,7 +136,7 @@ dd { margin: 0; max-width: 72ch; }
     <dt>Worked on it</dt><dd>The work a place did in the slice, such as the CPU time of a service, divided by the pieces it finished. If the time at the place itself is much longer, most of the rest was waiting. The time at the place itself can also be the shorter one, because a place works between its pieces too.</dd>
     <dt>Lost on the way</dt><dd>How much longer callers wait for a place than the work there takes. The time goes by between the caller asking and the place noticing, or on the way back.</dd>
     <dt>▲ and red</dt><dd>Work took more than twice as long as usual, and more than half of the extra time went by at these places. They are the fewest of which that is true. This says where the time went by, not why: the cause can be somewhere else, or a change in the kind of work that came in. The charts at the top are shaded while work takes that long, and a place's own chart while it is marked.</dd>
-    <dt>Unknown</dt><dd>The recording doesn't say. A place with a dashed outline keeps no records of its own, so only the calls to it and its callers' wait are known.</dd>
+    <dt>Unknown</dt><dd>The recording doesn't say. A place with a dashed outline keeps no records of its own, so only the calls to it and its callers' wait are known. In the picture of the whole recording, a slice is unknown at every place if their parts add up to far more than the whole. Then calls ended whose work didn't, and the parts say little about the work that did.</dd>
     <dt>–</dt><dd>No call or no work ended in this slice, so there is no average.</dd>
   </dl>
 </main>
@@ -144,6 +172,7 @@ const period = (from, to) =>
 const clock = i => (longDay(from) === longDay(to) ? "" : `${day(facts.starts[i], { day: "numeric", month: "short" })}, `)
   + timeOfDay(facts.starts[i]);
 const isNumber = v => typeof v === "number";
+const NOTHING = "–";
 /** The highest number among the values, and 0 if there is none. */
 const highest = values => values.reduce((most, value) => (value > most ? value : most), 0);
 function show(node, text) {
@@ -151,7 +180,19 @@ function show(node, text) {
   node.classList.toggle("unknown", text === "unknown");
 }
 
-/** A line over the whole recording, shaded where something stands out. Dragging over it moves the slider. */
+/** Clicking or dragging over a drawing chooses a slice: the one that `slice` gives for how far along it is. */
+function choose(svg, slice) {
+  const drag = event => {
+    if (!event.buttons) return;
+    const box = svg.getBoundingClientRect();
+    slider.value = slice((event.clientX - box.left) / box.width);
+    move();
+  };
+  svg.addEventListener("pointerdown", drag);
+  svg.addEventListener("pointermove", drag);
+}
+
+/** A line over the whole recording, shaded where something stands out. */
 function plot(parent, values, shaded, width, height) {
   const svg = el(parent, "svg", { class: "plot", viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none" });
   const top = highest(values) || 1;
@@ -163,14 +204,7 @@ function plot(parent, values, shaded, width, height) {
   el(svg, "path", { class: "series", d: line.join("") });
   const cursor = el(svg, "line", { class: "cursor", y1: 0, y2: height });
   redraw.push(i => { cursor.setAttribute("x1", x(i)); cursor.setAttribute("x2", x(i)); });
-  const drag = event => {
-    if (!event.buttons) return;
-    const box = svg.getBoundingClientRect();
-    slider.value = Math.round((event.clientX - box.left) / box.width * last);
-    move();
-  };
-  svg.addEventListener("pointerdown", drag);
-  svg.addEventListener("pointermove", drag);
+  choose(svg, along => Math.round(along * last));
 }
 
 /* The whole */
@@ -186,6 +220,43 @@ for (const [title, values, format] of [
   const scale = el(panel, "div", { class: "scale" });
   for (const text of [clock(0), values.some(isNumber) ? `highest ${format(highest(values))}` : "", clock(last)]) el(scale, "span", {}, text);
   redraw.push(i => show(value, format(values[i])));
+}
+
+/* The picture: a row for each place, a cell for each slice, and a colour for the time the place adds */
+const STEPS = 10;
+const LONGEST = 3 * facts.whole.usual;  // adding this much, or more, gets the strongest colour
+const CALM = "var(--calm)";
+const shade = step => step ? `color-mix(in oklab, var(--lost) ${100 * step / STEPS}%, ${CALM})` : CALM;
+for (const i of [0, last]) el(document.querySelector("#picture .scale"), "span", {}, clock(i));
+for (const place of facts.places) {
+  const row = el(document.querySelector("#picture tbody"), "tr", { "data-place": place.name });
+  el(row, "td", {}, place.name);
+  const svg = el(el(row, "td"), "svg", { class: "cells", viewBox: `0 0 ${last + 1} 1`, preserveAspectRatio: "none" });
+  const cells = { [CALM]: [] };  // under every known cell, so that the hatching doesn't shine through between two
+  const paint = (colour, i) => (cells[colour] ??= []).push(`M${i} 0h1v1h-1z`);
+  place.extra.forEach((extra, i) => {
+    if (place.part[i] === NOTHING) paint("var(--surface)", i);
+    if (extra === null) return;  // the hatching shows
+    paint(CALM, i);
+    if (extra > 0) paint(shade(Math.round(STEPS * Math.min(extra / LONGEST, 1))), i);
+  });
+  for (const [colour, shapes] of Object.entries(cells)) el(svg, "path", { style: `fill: ${colour}`, d: shapes.join("") });
+  const chosen = el(svg, "rect", { class: "chosen", width: 1, height: 1 });
+  choose(svg, along => Math.floor(along * (last + 1)));
+  const part = el(row, "td", { class: "part" });
+  show(el(row, "td", { class: "usual" }), duration(place.usual));
+  redraw.push(i => { chosen.setAttribute("x", i); show(part, duration(place.part[i])); });
+}
+const scale = document.getElementById("scale");
+const steps = el(scale, "span");
+steps.append("as usual or less");
+const swatches = el(steps, "svg", { viewBox: `0 0 ${STEPS + 1} 1`, preserveAspectRatio: "none" });
+for (let step = 0; step <= STEPS; step++) el(swatches, "rect", { x: step, width: 1, height: 1, style: `fill: ${shade(step)}` });
+steps.append(facts.whole.usual === null ? "longer" : `${duration(LONGEST)} longer or more`);
+for (const [look, meaning] of [["hatched", "unknown"], ["", "no work finished"]]) {
+  const item = el(scale, "span");
+  el(item, "i", { class: look });
+  item.append(meaning);
 }
 
 /* The map */
