@@ -48,7 +48,8 @@ Show, before the new repository or any Rust exists, what happened in a real inci
 |---|---|---|
 | How to compute the wait under a CPU limit | yes, for the lab's replay | the made-up service's milestone |
 | Whether FlowTime should take the number of arrivals as uncertain, although it is told it | yes, for the lab's replay | settled when M-0074 is rewritten |
-| When the lab records the same load twice, rising step by step | yes, for M-0076 and M-0074 | the lab has agreed to record the pair; `rewrite/lab-data-request.md` says what it should hold |
+| How long work waits before the first service starts on it | yes, for M-0074 | the tables don't hold that wait: a service's record starts when it starts on a request, and only a service that another one calls has its wait counted, by its caller. It isn't small: in the lab's capacity run, `loadtest-20261227T214958Z`, it is estimated at 1 to 1.5 ms per request up to 100 requests a second, 4 ms at 120 and 30 ms at 200. That estimate needs evenly spaced requests, and those of the pair come at random. So either M-0074 judges only the services that others call, or the lab also records when each request reaches the system; settled when M-0074 is rewritten |
+| Whether the lab's pair, up to 80 requests a second, loads the services enough to test the formula | yes, for M-0074 | in the first recording the receiver's time per request rises by at most 0.3 ms from 10 to 80 a second, so a simple guess may do as well as a model; settled when M-0074 is rewritten. The second recording, `loadtest-20261227T210758Z`, stays unopened until then |
 
 ## Risks
 
@@ -63,11 +64,11 @@ Show, before the new repository or any Rust exists, what happened in a real inci
 - `M-0077` — Turn a real incident into FlowTime's tables · depends on: —
 - `M-0078` — Show the incident on one page · depends on: `M-0077`
 - `M-0075` — Replay a bank's phone calls and judge the result · depends on: —
-- `M-0076` — Compute the wait under a CPU limit, checked on a made-up service; waits for a recording whose load rises step by step · depends on: `M-0075`
+- `M-0076` — Compute the wait under a CPU limit, checked on a made-up service · depends on: `M-0075`
 - `M-0073` — Show the lab's recordings on the page · depends on: `M-0078`
 - `M-0079` — Show where a recording's extra time went in one picture · depends on: `M-0073`
 - `M-0080` — Explore a recording with the drawings of the experiment page · depends on: `M-0079`
-- `M-0074` — Replay the lab's ramp and record the verdict; rewritten when that recording arrives · depends on: `M-0073`, `M-0076`
+- `M-0074` — Replay the lab's ramp and record the verdict; to be rewritten for the pair of recordings that the lab has made · depends on: `M-0073`, `M-0076`
 
 ## References
 
