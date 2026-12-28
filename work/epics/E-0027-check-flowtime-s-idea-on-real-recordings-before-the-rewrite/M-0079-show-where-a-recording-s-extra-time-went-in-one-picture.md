@@ -1,7 +1,7 @@
 ---
 id: M-0079
 title: Show where a recording's extra time went in one picture
-status: in_progress
+status: done
 parent: E-0027
 depends_on:
     - M-0073
