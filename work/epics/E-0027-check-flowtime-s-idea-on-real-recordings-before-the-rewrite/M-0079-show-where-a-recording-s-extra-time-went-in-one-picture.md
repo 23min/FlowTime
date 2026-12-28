@@ -9,7 +9,7 @@ tdd: required
 acs:
     - id: AC-1
       title: Every place has a row that shows, slice by slice, how much time it adds
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-2
       title: Unknown and no work look different from nothing wrong
