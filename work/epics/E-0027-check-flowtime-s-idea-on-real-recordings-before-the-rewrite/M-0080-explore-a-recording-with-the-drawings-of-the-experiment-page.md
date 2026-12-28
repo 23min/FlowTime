@@ -6,6 +6,22 @@ parent: E-0027
 depends_on:
     - M-0079
 tdd: required
+acs:
+    - id: AC-1
+      title: Five drawings show a recording from the tables alone
+      status: open
+    - id: AC-2
+      title: Every word and number comes from the recording
+      status: open
+    - id: AC-3
+      title: Unknown and no work never look calm, in any drawing
+      status: open
+    - id: AC-4
+      title: Time and places can be explored, together with the base page
+      status: open
+    - id: AC-5
+      title: The three recordings are looked at and the drawings are judged
+      status: open
 ---
 ## Goal
 
@@ -23,6 +39,26 @@ Give every recording a second page with five drawings of the experiment page: Fl
 - No success criterion of `E-0027` asks for this page. It answers the epic's risk that the page shows no more than the tools people already have.
 
 ## Acceptance criteria
+
+### AC-1 — Five drawings show a recording from the tables alone
+
+Flow, Circle, Quiet circle, Unrolled and Waterfall each show every place of a recording. The colour is how much longer than usual work took there, and the size is how many calls it got. **Pass criterion**: browser tests on made-up tables find the strongest colour, in each of the five, only at the slow place and only while it is slow; two slow places give two; a recording in which nothing changed is calm in all five. In Quiet circle, the places that open up are the ones the base page marks in the same slices. **Edge cases**: recordings of a few slices and of hundreds; a place that nobody asks; a place that keeps no records. **Code references**: `page.py`; the second page and its tests.
+
+### AC-2 — Every word and number comes from the recording
+
+For the chosen slice, the page gives each place's calls, its part of the time and its usual part, and the base page's sentence about the slice. The words of the toy engine are gone: how busy a service is, how many wait in line, and the share of work answered. **Pass criterion**: a browser test finds the same numbers and the same sentence as on the base page, in a slow slice and in a calm one, and the time of the slice with its seconds. **Edge cases**: names with dots and hyphens stay as they are in the tables; a name that is too long for its room is shortened, and shown in full when it is pointed at. **Code references**: the second page and its tests.
+
+### AC-3 — Unknown and no work never look calm, in any drawing
+
+Where the extra time is unknown the drawing is hatched, and where no work was finished it is empty, by the rules of `M-0079/AC-2`. **Pass criterion**: a browser test finds unknown, no work and as usual in each of the five drawings, and no two of them look alike. **Edge cases**: a place that is unknown throughout, as the checkout is in the shop's recording; a slice that is unknown at every place because the parts add up to far more than the whole. **Code references**: the second page and its tests.
+
+### AC-4 — Time and places can be explored, together with the base page
+
+The slider, a play button and a click in a drawing choose the slice, and pointing at a place shows its numbers. A button changes the colour scheme. A link on each of the two pages opens the other at the same slice. **Pass criterion**: a browser test chooses a slice in each of these ways and finds the drawing, the numbers and the sentence at it; it follows the link there and back and is still at that slice; a change of colours leaves the same places standing out. **Edge cases**: the first and the last slice; the width of a phone; a reader who has asked for less motion. **Code references**: `page.html`; the second page and its tests.
+
+### AC-5 — The three recordings are looked at and the drawings are judged
+
+**Pass criterion**: this milestone's Validation records, for the shop's incident and both of the lab's recordings, the date, the FlowTime commit and what each of the five drawings shows, also compared with the base page. It ends with the maintainer's judgment which of the drawings stay. The criterion claims an observation and is met by the record.
 
 ## Constraints
 
