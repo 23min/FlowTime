@@ -167,9 +167,9 @@ def facts(places: Places, links: Links, second: tuple[Places, Links] | None = No
         """How much longer than usual each place took in slice i. It is unknown for all of them if their parts
         add up to more than the whole by over half of the extra time, or of the usual time if that is more."""
         time, part = number(whole[i]), {place: number(parts[place][i]) for place in where}
-        if time is None or normal is None:
-            return dict.fromkeys(where)
-        if sum(x for x in part.values() if x is not None) > time + max(time - normal, normal) / 2:
+        known = sum(x for x in part.values() if x is not None)
+        # The averages are rounded, and to a millionth of a second their errors don't add up to anything.
+        if time is None or normal is None or round(known - time - max(time - normal, normal) / 2, 6) > 0:
             return dict.fromkeys(where)
         return {place: less(part[place], normally[place]) for place in where}
 

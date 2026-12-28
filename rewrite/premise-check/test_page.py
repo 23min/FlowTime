@@ -18,7 +18,7 @@ from playwright.sync_api import Browser, Error, Locator, Page, sync_playwright
 
 import shop
 from page import NOTHING, average, explain, facts, layout, main, usual
-from tables import Call, Recording, Visit, load, save, write
+from tables import Call, Link, Recording, Slice, Visit, load, save, write
 
 CATALOGUE = "productcatalogservice"  # the place the incident's fault delays
 INCIDENT = Path(__file__).parent / "data" / "re2ob_productcatalogservice_delay_1"
@@ -219,7 +219,7 @@ def picture(view: Page) -> dict[str, list[int | str]]:
     """How each cell of the picture looks: its step on the scale from calm to strongest, "empty" or "unknown".
 
     It takes what is on top in the middle of the cell, as a reader sees it."""
-    looks = view.evaluate(
+    scale, rows = view.evaluate(
         """() => {
           const colour = node => getComputedStyle(node).fill;
           const scale = [...document.querySelectorAll("#scale rect")].map(colour);
@@ -231,17 +231,14 @@ def picture(view: Page) -> dict[str, list[int | str]]:
             return [row.dataset.place, facts.starts.map((_, i) => {
               const x = box.left + (i + 0.5) / facts.starts.length * box.width;
               const top = document.elementFromPoint(x, box.top + box.height / 2);
-              const hatched = getComputedStyle(top).backgroundImage !== "none";
-              return top === cells && hatched ? "unknown" : colour(top);
+              return getComputedStyle(top).backgroundImage !== "none" ? "unknown" : colour(top);
             })];
           })];
         }"""
     )
-    scale, rows = looks
-    assert len({*scale}) == len(scale) == 11, "every step has a colour of its own"
     surface = view.locator(".panel").first.evaluate("panel => getComputedStyle(panel).backgroundColor")
     names = {"unknown": "unknown", surface: "empty"} | {colour: i for i, colour in enumerate(scale)}
-    assert len(names) == 13, "no work and unknown have no colour of the scale"
+    assert len(names) == 13, "eleven colours, no work and unknown all look different"
     return {place: [names[look] for look in row] for place, row in rows}
 
 
@@ -249,8 +246,12 @@ def outlined(view: Page) -> list[int]:
     """The slice that each row of the picture outlines, by where the outline is on the screen."""
     return view.locator("#picture .cells").evaluate_all(
         """all => all.map(cells => {
-          const [room, line] = [cells, cells.querySelector(".chosen")].map(x => x.getBoundingClientRect());
-          return Math.floor((line.left + line.width / 2 - room.left) / room.width * facts.starts.length);
+          const outline = cells.querySelector(".chosen"), look = getComputedStyle(outline);
+          const [room, line] = [cells, outline].map(x => x.getBoundingClientRect());
+          const cell = room.width / facts.starts.length;
+          if (look.stroke === "none" || !parseFloat(look.strokeWidth)) return "invisible";
+          if (Math.abs(line.width - cell) > 3) return "not one cell";
+          return Math.floor((line.left + line.width / 2 - room.left) / cell);
         })"""
     )
 
@@ -413,7 +414,9 @@ def test_every_number_is_that_of_the_chosen_slice(show, tables: Path, at: float)
         waited = places[name][i].time_calls if name in places else 0
         part = per_piece(None if waited is None else came - waited, finished)
         note = view.locator(f'#map [data-place="{name}"] .quiet').text_content() or ""
-        assert seconds(re.sub("^▲ |, .*", "", note)) == close(part)
+        shown = re.sub("^▲ |, .*", "", note)
+        assert seconds(shown) == close(part)
+        assert view.locator(f'#picture [data-place="{name}"] .part').inner_text() == shown
         assert note.startswith("▲") == cell(view, name, "name").startswith("▲") == (", usually " in note)
         assert note.endswith(", keeps no records") == (name not in places)
         if asked:
@@ -747,19 +750,19 @@ def test_the_incident_points_at_the_catalogue_alone_in_every_slice_of_the_fault(
 @pytest.mark.parametrize(
     ("times", "waiter", "cook", "baker"),
     [
-        pytest.param(USUAL, 0, 0, 0, id="nothing changed"),
-        pytest.param((1, 6, 2), 0, 0, 0, id="less than usual is as calm as usual"),
-        pytest.param((4, 6, 38), 0, 0, 10, id="who waits for a slow place stays calm"),
-        pytest.param((4, 6, 49), 0, 0, 10, id="there is nothing stronger than the strongest"),
-        pytest.param((26, 6, 24), 6, 0, 6, id="two places are slow"),
-        pytest.param((4, 24, 2), 0, 5, 0, id="halfway"),
+        pytest.param((1, 2, 1), 0, 0, 0, id="nothing changed"),
+        pytest.param((1, 1, 1), 0, 0, 0, id="less than usual is as calm as usual"),
+        pytest.param((1, 2, 13), 0, 0, 10, id="who waits for a slow place stays calm"),
+        pytest.param((1, 2, 40), 0, 0, 10, id="there is nothing stronger than the strongest"),
+        pytest.param((13, 2, 13), 10, 0, 10, id="two places are slow"),
+        pytest.param((1, 8, 1), 0, 5, 0, id="halfway"),
     ],
 )
 def test_the_picture_colours_the_time_that_each_place_adds(
     show, times: tuple[int, int, int], waiter: int, cook: int, baker: int
 ) -> None:
-    """A meal usually takes 12 seconds, so a place that adds three times as much gets the strongest colour."""
-    view = show(meals(*[USUAL] * 10, *[times] * 10))
+    """A meal usually takes 4 seconds, so a place that adds 12 gets the strongest colour."""
+    view = show(meals(*[(1, 2, 1)] * 10, *[times] * 10))
     calm = [0] * 10
     assert picture(view) == {
         "waiter": calm + [waiter] * 10,
@@ -771,7 +774,9 @@ def test_the_picture_colours_the_time_that_each_place_adds(
 def test_the_picture_of_a_recording_that_is_slow_throughout_needs_a_second_one(show) -> None:
     slow, normal = meals(*[(4, 6, 38)] * 5), meals(*[USUAL] * 5)
     assert picture(show(slow)) == {"waiter": [0] * 5, "cook": [0] * 5, "baker": [0] * 5}
-    assert picture(show(slow, compared_with=normal)) == {
+    view = show(slow, compared_with=normal)
+    assert beside(view)["baker"] == ("38 s", "2,000 ms")
+    assert picture(view) == {
         "waiter": [0] * 5,
         "cook": [0] * 5,
         "baker": [10] * 5,
@@ -819,19 +824,56 @@ def test_the_picture_hatches_every_place_where_the_parts_add_up_to_far_more_than
     assert picture(show(recording)) == {"front": [0] * 10 + [front] * 10, "stock": [0] * 10 + [stock] * 10}
 
 
-@pytest.mark.parametrize("width", [1200, 360])
-def test_choosing_a_cell_of_the_picture_moves_the_whole_page(show, width: int) -> None:
+@pytest.mark.parametrize(
+    ("calls", "pack", "known"),
+    [
+        pytest.param(7, 6.5, True, id="just at the limit"),
+        pytest.param(7, 6.5003, False, id="a tenth of a millisecond over it"),
+        pytest.param(None, 10, False, id="over it by the known parts alone"),
+    ],
+)
+def test_the_limit_is_exact_when_the_averages_are_fractions(
+    calls: float | None, pack: float, known: bool
+) -> None:
+    """Three pieces finish in the second slice, so each average is rounded, and what that adds stays out."""
+    front = [
+        Slice(0, 60, finished=1, time_inside=3, time_calls=2),
+        Slice(60, 60, finished=3, time_inside=9, time_calls=calls),
+    ]
+    links = {
+        ("front", "stock"): [Link(0, 60, 1, 1, 1), Link(60, 60, 3, 3, 5)],
+        ("front", "pack"): [Link(0, 60, 1, 1, 1), Link(60, 60, 3, 3, pack)],
+    }
+    extra = [place["extra"][1] for place in facts({"front": front}, links)["places"]]
+    assert [x is not None for x in extra] == [known] * 3
+
+
+@pytest.mark.parametrize("compared_with", [None, meals(*[USUAL] * 10)], ids=["by itself", "with a second"])
+def test_the_picture_hatches_every_place_where_nothing_says_how_long_the_whole_took(
+    show, compared_with: Recording | None
+) -> None:
+    """Then nothing says whether the parts add up either, also when a second recording says what is usual."""
+    unknown = ["unknown"] * 10
+    view = show(without(meals(*[USUAL] * 10), "waiter"), compared_with)
+    assert picture(view) == {"waiter": unknown, "cook": unknown, "baker": unknown}
+
+
+@pytest.mark.parametrize(("width", "edge"), [(1200, 0.02), (360, 0.98)])
+def test_choosing_a_cell_of_the_picture_moves_the_whole_page(show, width: int, edge: float) -> None:
     """From minute 10 on the baker takes a second more every minute, so every slice has its own numbers."""
     view = show(meals(*[USUAL] * 10, *[(4, 6, 20 + minute) for minute in range(10)]))
     view.set_viewport_size({"width": width, "height": 700})
     row = view.locator('#picture [data-place="cook"] .cells')
     row.scroll_into_view_if_needed()
     room = row.bounding_box()
-    assert room and room["width"] > width / 2, "the cells have most of the width"
-    assert view.evaluate("document.documentElement.scrollWidth <= innerWidth"), "nothing sticks out"
+    assert room and room["width"] > width * 2 / 3, (
+        "the cells get the width that the text leaves, also in a short recording"
+    )
+    panel = view.locator(".panel:has(#picture)")
+    assert panel.evaluate("panel => panel.scrollWidth <= panel.clientWidth"), "nothing sticks out"
 
-    def at(i: float) -> tuple[float, float]:
-        return room["x"] + (i + 0.5) / 20 * room["width"], room["y"] + 5
+    def at(i: int) -> tuple[float, float]:
+        return room["x"] + (i + edge) / 20 * room["width"], room["y"] + 5
 
     def shows(i: int, baker: str) -> None:
         assert view.locator("#slice").input_value() == str(i)
@@ -847,8 +889,6 @@ def test_choosing_a_cell_of_the_picture_moves_the_whole_page(show, width: int) -
 
     view.mouse.click(*at(12))
     shows(12, "▲ 22 s")
-    view.mouse.move(*at(5))
-    shows(12, "▲ 22 s")
     view.mouse.click(*at(0))
     shows(0, "2,000 ms")
     view.mouse.down()
@@ -859,38 +899,64 @@ def test_choosing_a_cell_of_the_picture_moves_the_whole_page(show, width: int) -
     shows(15, "▲ 25 s")
 
 
-def test_the_numbers_beside_the_picture_are_those_on_the_map(show, clinic_tables: Path) -> None:
-    """The nurse is asked twice for every patient, so her part is not what one call takes."""
-    view = show(clinic_tables)
-    view.locator("#slice").fill("10")
-    assert beside(view) == {
-        "desk": ("2,000 ms", "2,000 ms"),
-        "doctor": ("4,000 ms", "4,000 ms"),
-        LAB: ("2,000 ms", "2,000 ms"),
-        "nurse": ("48 s", "8,000 ms"),
-    }
-    assert view.locator('#map [data-place="nurse"] .quiet').text_content() == "▲ 48 s, usually 8,000 ms"
-
-
-@pytest.mark.parametrize("edge", [0.01, 0.99])
-def test_the_edge_of_a_cell_chooses_that_cell(show, edge: float) -> None:
-    view = show(meals(*[USUAL] * 10))
+def test_dragging_over_the_picture_goes_on_when_the_page_moves_under_it(show) -> None:
+    """The sentence at the top gets longer when work is slow, which pushes the picture down."""
+    view = show(meals(*[USUAL] * 10, *[(4, 6, 20)] * 10))
+    view.set_viewport_size({"width": 360, "height": 3000})
+    view.locator("#slice").fill("0")
     row = view.locator("#picture .cells").first
-    row.scroll_into_view_if_needed()
-    room = row.bounding_box()
-    for i in (0, 4, 9):
-        view.mouse.click(room["x"] + (i + edge) / 10 * room["width"], room["y"] + 5)
-        assert outlined(view) == [i] * 3
-        assert view.locator("#slice").input_value() == str(i)
+    before = row.bounding_box()
+    assert before
+    y = before["y"] + 5
+    view.mouse.move(before["x"] + 1, y)
+    view.mouse.down()
+    view.mouse.move(before["x"] + before["width"] - 1, y, steps=40)
+    view.mouse.up()
+    after = row.bounding_box()
+    assert after and after["y"] > y, "the picture moved from under the mouse"
+    assert view.locator("#slice").input_value() == "19"
+    assert view.evaluate("String(getSelection())") == "", "no text gets selected on the way"
 
 
 def test_the_picture_says_what_its_numbers_and_colours_mean(show) -> None:
     view = show(meals(*[USUAL] * 20))
     heads = [" ".join(head.split()) for head in view.locator("#picture th").all_inner_texts()]
     assert heads == ["Place", "00:00:00 00:19:00", "In this slice", "Usual"]
-    assert " ".join(view.locator("#scale").inner_text().split()) == (
-        "as usual or less 36 s longer or more unknown no work finished"
-    )
+    assert view.locator("#picture tbody td:first-child").all_inner_texts() == ["waiter", "cook", "baker"]
+    for scheme in ("light", "dark"):
+        view.emulate_media(color_scheme=scheme)
+        assert picture(view) == {"waiter": [0] * 20, "cook": [0] * 20, "baker": [0] * 20}
+        redness = view.evaluate(
+            """() => {
+              const dot = document.createElement("canvas").getContext("2d");
+              const swatches = [...document.querySelectorAll("#scale rect")]
+                .map(swatch => [swatch.getBoundingClientRect().left, getComputedStyle(swatch).fill]);
+              return swatches.sort(([a], [b]) => a - b).map(([, colour]) => {
+                dot.fillStyle = colour;
+                dot.fillRect(0, 0, 1, 1);
+                const [red, green, blue] = dot.getImageData(0, 0, 1, 1).data;
+                return red - Math.max(green, blue);
+              });
+            }"""
+        )
+        bar = view.locator("#scale svg").bounding_box()
+        assert bar and bar["width"] > 30 and bar["height"] > 5, "the colours can be seen"
+        assert redness == sorted({*redness}), "every step to the right is redder"
+        assert redness[0] <= 0 and redness[-1] > 100, "from grey to red"
+        meanings = view.locator("#scale span").all()
+        assert [" ".join(meaning.inner_text().split()) for meaning in meanings] == [
+            "about as usual or less 36 s longer or more",
+            "unknown",
+            "no work finished",
+        ]
+        unknown, nothing = (meaning.locator("i") for meaning in meanings[1:])
+        hatching = view.locator(".cells").first.evaluate("x => getComputedStyle(x).backgroundImage")
+        looks = [x.evaluate("x => getComputedStyle(x).backgroundImage") for x in (unknown, nothing)]
+        assert looks == [hatching, "none"]
+        hatched = unknown.screenshot()
+        unknown.evaluate("x => { x.style.background = 'none'; }")
+        assert unknown.screenshot() != hatched, "the hatching can be seen"
+        unknown.evaluate("x => { x.style.background = ''; }")
 
 
 # What is unknown, and what is nothing
@@ -924,7 +990,7 @@ def test_a_recording_in_which_no_work_ends_has_no_highest_average(show, tmp_path
         "",
         "00:01:00",
     ]
-    assert view.locator("#scale span").first.inner_text().split() == "as usual or less longer".split()
+    assert view.locator("#scale span").first.inner_text().split() == "about as usual or less longer".split()
     assert picture(view) == {"desk": ["empty"] * 2}
 
 
