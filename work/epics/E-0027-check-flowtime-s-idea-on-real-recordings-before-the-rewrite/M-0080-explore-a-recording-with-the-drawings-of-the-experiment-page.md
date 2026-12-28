@@ -10,6 +10,7 @@ acs:
     - id: AC-1
       title: Five drawings show a recording from the tables alone
       status: open
+      tdd_phase: red
     - id: AC-2
       title: Every word and number comes from the recording
       status: open
