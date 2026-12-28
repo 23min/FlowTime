@@ -22,7 +22,7 @@ acs:
     - id: AC-4
       title: The three recordings are looked at and the picture is judged
       status: open
-      tdd_phase: green
+      tdd_phase: done
 ---
 ## Goal
 
