@@ -18,7 +18,7 @@ acs:
     - id: AC-3
       title: Choosing a slice in the picture moves the whole page
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-4
       title: The three recordings are looked at and the picture is judged
       status: open
