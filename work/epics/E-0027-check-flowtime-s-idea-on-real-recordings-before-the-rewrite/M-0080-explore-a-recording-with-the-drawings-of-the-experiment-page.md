@@ -14,7 +14,7 @@ acs:
     - id: AC-2
       title: Every word and number comes from the recording
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-3
       title: Unknown and no work never look calm, in any drawing
       status: open
