@@ -1,7 +1,7 @@
 ---
 id: E-0028
 title: Test FlowTime's formulas on the lab's recordings
-status: proposed
+status: active
 ---
 ## Goal
 
