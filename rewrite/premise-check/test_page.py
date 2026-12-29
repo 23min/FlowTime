@@ -7,14 +7,13 @@ Run from this folder: uv run pytest
 """
 
 import re
-from collections.abc import Callable, Iterator
 from dataclasses import replace
 from graphlib import CycleError
 from itertools import pairwise
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Browser, Error, Locator, Page, sync_playwright
+from playwright.sync_api import Locator, Page
 
 import shop
 from page import NOTHING, average, explain, facts, layout, main, usual
@@ -24,7 +23,7 @@ CATALOGUE = "productcatalogservice"  # the place the incident's fault delays
 INCIDENT = Path(__file__).parent / "data" / "re2ob_productcatalogservice_delay_1"
 LAB = "lab </script>"  # a name may hold anything
 MINUTES = 20
-START = "the first tenth of the recording, counted from the first finished work"
+START = "the first tenth of the recording, counted from the first completed request"
 
 
 def clinic() -> Recording:
@@ -87,53 +86,21 @@ def stuck(pieces: int, front: int, stock: int = 5) -> Recording:
     return Recording(visits, calls, 0, 1200)
 
 
+def cook_known_in(known: range, folder: Path) -> Path:
+    """Twenty usual meals. Only in the known minutes it is recorded how long the cook waited for the baker."""
+    recording = meals(*[USUAL] * 20)
+    places = recording.places(60)
+    for i, row in enumerate(places["cook"]):
+        row.time_calls = row.time_calls if i in known else None
+    write(places, recording.links(60), folder / "cook")
+    return folder / "cook"
+
+
 def without(recording: Recording, place: str, *, calls_too: bool = False) -> Recording:
     """The recording as it would be if a place kept no records, or if nobody asked it either."""
     visits = [visit for visit in recording.visits if visit.place != place]
     calls = [call for call in recording.calls if not (calls_too and call.receiver == place)]
     return replace(recording, visits=visits, calls=calls)
-
-
-@pytest.fixture(scope="module")
-def browser() -> Iterator[Browser]:
-    with sync_playwright() as playwright:
-        try:
-            browser = playwright.chromium.launch()
-        except Error as error:
-            pytest.skip(f"no browser: {error.message.splitlines()[0]}")
-        yield browser
-        browser.close()
-
-
-@pytest.fixture
-def show(browser: Browser, tmp_path: Path) -> Iterator[Callable[..., Page]]:
-    """Opens the page of a folder of tables, or of a recording. The page may not fail, or ask for anything but
-    itself. The reader is far from UTC, where it is often another day."""
-    view = browser.new_page(viewport={"width": 1200, "height": 900}, timezone_id="Pacific/Auckland")
-    view.set_default_timeout(5000)
-    page = tmp_path / "page.html"
-    errors: list[str] = []
-    requests: list[str] = []
-    view.on("pageerror", lambda error: errors.append(str(error)))
-    view.on("request", lambda request: requests.append(request.url))
-
-    def folder(name: str, source: Path | Recording) -> Path:
-        if isinstance(source, Recording):
-            save(source, 60, tmp_path / name)
-            return tmp_path / name
-        return source
-
-    def open_page(source: Path | Recording, compared_with: Recording | None = None) -> Page:
-        second = [folder("second", compared_with)] if compared_with else []
-        main(folder("first", source), page, *second)
-        view.goto(page.as_uri())
-        return view
-
-    yield open_page
-    drawn = view.content()
-    view.close()
-    assert "NaN" not in drawn
-    assert (errors, {*requests}) == ([], {page.as_uri()})
 
 
 @pytest.fixture
@@ -322,11 +289,11 @@ def test_one_place_in_one_slice_is_a_page_too(show, tmp_path: Path) -> None:
     box, room = (view.locator(x).bounding_box() for x in ("#map .box", "#map"))
     assert box and room and room["x"] < box["x"] < room["x"] + room["width"]
     assert view.locator("#charts .cursor").first.get_attribute("x1") == "0"
-    assert (cell(view, "desk", "own"), cell(view, "desk", "wait")) == ("25 min", "nobody asks it")
+    assert (cell(view, "desk", "own"), cell(view, "desk", "wait")) == ("25 min", "no callers")
     assert (
         view.locator("#period").inner_text()
-        == "1 January 1970, 00:00:00 to 01:00:00 UTC, in slices of 60 min. "
-        f"Usual is the middle value over {START}."
+        == "1 January 1970, 00:00:00 to 01:00:00 UTC, in bins of 60 min. "
+        f"The baseline is the median over {START}."
     )
 
 
@@ -335,8 +302,8 @@ def test_a_longer_recording_says_which_day_it_is(show, tmp_path: Path) -> None:
     save(Recording(visits, [], 0, 2 * 86400), 3600, tmp_path / "days")
     view = show(tmp_path / "days")
     assert view.locator("#period").inner_text() == (
-        "1 January 1970, 00:00:00 to 3 January 1970, 00:00:00 UTC, in slices of 60 min. "
-        f"Usual is the middle value over {START}."
+        "1 January 1970, 00:00:00 to 3 January 1970, 00:00:00 UTC, in bins of 60 min. "
+        f"The baseline is the median over {START}."
     )
     view.locator("#slice").fill("40")
     assert view.locator("#now").inner_text() == "2 Jan, 16:00:00", "in UTC, also where it is the third by now"
@@ -417,8 +384,8 @@ def test_every_number_is_that_of_the_chosen_slice(show, tables: Path, at: float)
         shown = re.sub("^▲ |, .*", "", note)
         assert seconds(shown) == close(part)
         assert view.locator(f'#picture [data-place="{name}"] .part').inner_text() == shown
-        assert note.startswith("▲") == cell(view, name, "name").startswith("▲") == (", usually " in note)
-        assert note.endswith(", keeps no records") == (name not in places)
+        assert note.startswith("▲") == cell(view, name, "name").startswith("▲") == (", baseline " in note)
+        assert note.endswith(", not instrumented") == (name not in places)
         if asked:
             assert cell(view, name, "calls") == f"{sum(row.passed for row in asked):,}"
             wait = per_piece(sum(row.time for row in asked), sum(row.answered for row in asked))
@@ -448,26 +415,26 @@ def test_every_number_is_that_of_the_chosen_slice(show, tables: Path, at: float)
     assert seconds(took) == close(per_piece(row.time_inside, row.finished))
     assert (arrived, inside) == (f"{row.arrived:,}", f"{row.inside:,}")
     assert view.locator("#charts .scale").nth(1).locator("span").all_inner_texts()[1] == (
-        f"highest {max(row.arrived or 0 for row in places[first])}"
+        f"max {max(row.arrived or 0 for row in places[first])}"
     )
 
 
 def test_every_number_says_what_it_is(show, clinic_tables: Path) -> None:
     view = show(clinic_tables)
     assert view.locator("#charts h3").all_inner_texts() == [
-        "Average time from start to finish",
-        "Work coming in during the slice",
-        "In progress at the end of the slice",
+        "Average latency",
+        "Arrivals per bin",
+        "Work in progress (WIP) at the end of the bin",
     ]
     heads = [" ".join(head.split()) for head in view.locator("#places th").all_inner_texts()]
     assert heads[:7] == [
-        "Place",
-        "Calls in the slice",
-        "Callers wait",
-        "At the place itself",
-        "Worked on it",
-        "Waiting for other places",
-        "Lost on the way",
+        "Service",
+        "Calls",
+        "Latency",
+        "Self time",
+        "Service time",
+        "Downstream",
+        "Network",
     ]
 
 
@@ -532,8 +499,8 @@ def test_only_the_place_that_slows_the_rest_down_stands_out_and_only_while_it_do
     view.locator("#slice").fill("10")
     assert marked(view) == ({"nurse"}, {("doctor", "nurse"), ("desk", "nurse")})
     assert view.locator("#finding").inner_text() == (
-        "At 08:10:00, work took 56 s on average from start to finish. Usual is 16 s. "
-        "Most of the extra 40 s went by at nurse."
+        "At 08:10:00, average latency was 56 s, against a baseline of 16 s. "
+        "Most of the extra 40 s was self time at nurse."
     )
     colours = {
         view.locator(f'#map [data-to="{place}"] .link').first.evaluate(
@@ -542,13 +509,13 @@ def test_only_the_place_that_slows_the_rest_down_stands_out_and_only_while_it_do
         for place in ("nurse", "doctor")
     }
     assert len(colours) == 2, "only their colour marks the arrows"
-    assert view.locator('#map [data-place="nurse"] .quiet').text_content() == "▲ 48 s, usually 8,000 ms"
-    assert view.locator("#charts .scale").first.locator("span").all_inner_texts()[1] == "highest 58 s"
+    assert view.locator('#map [data-place="nurse"] .quiet').text_content() == "▲ 48 s, baseline 8,000 ms"
+    assert view.locator("#charts .scale").first.locator("span").all_inner_texts()[1] == "max 58 s"
 
     view.locator("#slice").fill("9")
     assert marked(view) == (set(), set())
     assert view.locator("#finding").inner_text() == (
-        "At 08:09:00, work took 16 s on average from start to finish. Usual is 16 s."
+        "At 08:09:00, average latency was 16 s, against a baseline of 16 s."
     )
 
 
@@ -558,18 +525,18 @@ def test_only_the_place_that_slows_the_rest_down_stands_out_and_only_while_it_do
         pytest.param(USUAL, set(), "", id="nothing changed"),
         pytest.param((8, 10, 6), set(), "", id="exactly twice the usual"),
         pytest.param(
-            (4, 26, 2), {"cook"}, " Most of the extra 20 s went by at cook.", id="one place is slow"
+            (4, 26, 2), {"cook"}, " Most of the extra 20 s was self time at cook.", id="one place is slow"
         ),
         pytest.param(
             (16, 18, 2),
             {"waiter", "cook"},
-            " Most of the extra 24 s went by at waiter and cook.",
+            " Most of the extra 24 s was self time at waiter and cook.",
             id="two places are slow, and each explains just half",
         ),
         pytest.param(
             (16, 30, 7),
             {"cook"},
-            " Most of the extra 41 s went by at cook.",
+            " Most of the extra 41 s was self time at cook.",
             id="all are slower, and one explains more than half",
         ),
     ],
@@ -583,7 +550,7 @@ def test_the_fewest_places_that_explain_more_than_half_of_the_extra_time_stand_o
     listed = view.locator("#places .marked .name").all_inner_texts()
     assert {name.removeprefix("▲ ") for name in listed} == slow
     assert view.locator("#finding").inner_text() == (
-        f"At 00:15:00, work took {sum(times)} s on average from start to finish. Usual is 12 s.{rest}"
+        f"At 00:15:00, average latency was {sum(times)} s, against a baseline of 12 s.{rest}"
     )
 
 
@@ -602,17 +569,17 @@ def test_a_recording_that_is_slow_throughout_needs_a_second_one_to_say_what_is_u
     slow, normal = meals(*[(4, 26, 2)] * 20), meals(*[USUAL] * 5, *[(4, 7, 2)] * 6)
     view = show(slow)
     assert view.locator(".marked, .span").count() == 0
-    assert f"Usual is the middle value over {START}." in view.locator("#period").inner_text()
+    assert f"The baseline is the median over {START}." in view.locator("#period").inner_text()
 
     view = show(slow, compared_with=normal)
     assert marked(view)[0] == {"cook"}
-    assert view.locator('#map [data-place="cook"] .quiet').text_content() == "▲ 26 s, usually 7,000 ms"
+    assert view.locator('#map [data-place="cook"] .quiet').text_content() == "▲ 26 s, baseline 7,000 ms"
     assert view.locator("#finding").inner_text() == (
-        "At 00:00:00, work took 32 s on average from start to finish. Usual is 13 s. "
-        "Most of the extra 19 s went by at cook."
+        "At 00:00:00, average latency was 32 s, against a baseline of 13 s. "
+        "Most of the extra 19 s was self time at cook."
     )
     assert (
-        "Usual is the middle value over a second recording, 1 January 1970, 00:00:00 to 00:11:00 UTC."
+        "The baseline is the median over a second recording, 1 January 1970, 00:00:00 to 00:11:00 UTC."
         in view.locator("#period").inner_text()
     )
 
@@ -653,18 +620,22 @@ def test_what_is_usual_comes_from_the_same_slices_for_every_place(show, tmp_path
     view.locator("#slice").fill("15")
     assert view.locator('#map [data-place="cook"] .quiet').text_content() == "30 s"
     assert view.locator("#finding").inner_text() == (
-        "At 00:15:00, work took 36 s on average from start to finish. Usual is 12 s. "
-        "Where most of the extra 24 s went by can't be said. "
-        "Some of it can't be placed, because nothing says how much longer than usual it was at cook."
+        "At 00:15:00, average latency was 36 s, against a baseline of 12 s. "
+        "Most of the extra 24 s can't be attributed to a service. "
+        "Some of it can't be attributed, because the self time or its baseline is unknown at cook."
     )
 
 
 @pytest.mark.parametrize(
     ("pieces", "front", "slow", "rest"),
     [
-        pytest.param(6, 28, set(), "Where most of the extra 18 s went by can't be said.", id="far too much"),
-        pytest.param(3, 29, set(), "Where most of the extra 19 s went by can't be said.", id="over half"),
-        pytest.param(3, 30, {"front"}, "Most of the extra 20 s went by at front.", id="just half"),
+        pytest.param(
+            6, 28, set(), "Most of the extra 18 s can't be attributed to a service.", id="far too much"
+        ),
+        pytest.param(
+            3, 29, set(), "Most of the extra 19 s can't be attributed to a service.", id="over half"
+        ),
+        pytest.param(3, 30, {"front"}, "Most of the extra 20 s was self time at front.", id="just half"),
     ],
 )
 def test_a_place_is_not_blamed_for_calls_whose_work_is_still_going_on(
@@ -675,7 +646,7 @@ def test_a_place_is_not_blamed_for_calls_whose_work_is_still_going_on(
     view.locator("#slice").fill("10")
     assert marked(view)[0] == slow
     assert view.locator("#finding").inner_text() == (
-        f"At 00:10:00, work took {front + 5} s on average from start to finish. Usual is 15 s. {rest}"
+        f"At 00:10:00, average latency was {front + 5} s, against a baseline of 15 s. {rest}"
     )
     late = shaded(view.locator("#charts .plot").first, 20)
     assert late == list(range(10, 20)), "the charts at the top say when work was slow, whoever is marked"
@@ -686,15 +657,15 @@ def test_a_place_without_records_stands_out_with_all_of_its_callers_wait(show) -
     view.locator("#slice").fill("15")
     assert marked(view) == ({"baker"}, {("cook", "baker")})
     assert view.locator('#map [data-place="baker"] .quiet').text_content() == (
-        "▲ 40 s, usually 2,000 ms, keeps no records"
+        "▲ 40 s, baseline 2,000 ms, not instrumented"
     )
 
 
 @pytest.mark.parametrize(
     ("times", "slow", "rest"),
     [
-        ((4, 6, 26), {"baker"}, "Most of the extra 24 s went by at baker."),
-        ((4, 30, 2), set(), "Where most of the extra 24 s went by can't be said."),
+        ((4, 6, 26), {"baker"}, "Most of the extra 24 s was self time at baker."),
+        ((4, 30, 2), set(), "Most of the extra 24 s can't be attributed to a service."),
     ],
 )
 def test_a_place_whose_part_is_unknown_never_stands_out_and_the_page_says_so(
@@ -710,11 +681,11 @@ def test_a_place_whose_part_is_unknown_never_stands_out_and_the_page_says_so(
     assert marked(view)[0] == slow
     assert view.locator('#map [data-place="cook"] .quiet').text_content() == "unknown"
     assert view.locator("#finding").inner_text() == (
-        f"At 00:15:00, work took 36 s on average from start to finish. Usual is 12 s. {rest} "
-        "Some of it can't be placed, because nothing says how much longer than usual it was at cook."
+        f"At 00:15:00, average latency was 36 s, against a baseline of 12 s. {rest} "
+        "Some of it can't be attributed, because the self time or its baseline is unknown at cook."
     )
     view.locator("#slice").fill("5")
-    assert "can't be placed" not in view.locator("#finding").inner_text(), "nothing has to be explained"
+    assert "can't be attributed" not in view.locator("#finding").inner_text(), "nothing has to be explained"
 
 
 def test_a_place_that_the_second_recording_does_not_have_never_stands_out(show) -> None:
@@ -725,8 +696,8 @@ def test_a_place_that_the_second_recording_does_not_have_never_stands_out(show) 
         view.locator("#finding")
         .inner_text()
         .endswith(
-            "Where most of the extra 38 s went by can't be said. "
-            "Some of it can't be placed, because nothing says how much longer than usual it was at baker."
+            "Most of the extra 38 s can't be attributed to a service. "
+            "Some of it can't be attributed, because the self time or its baseline is unknown at baker."
         )
     )
 
@@ -800,12 +771,11 @@ def test_the_picture_leaves_a_slice_empty_in_which_no_work_was_finished(show) ->
 def test_the_picture_hatches_a_place_where_the_time_it_adds_is_unknown(
     show, tmp_path: Path, known: range, cook: list[int | str]
 ) -> None:
-    recording = meals(*[USUAL] * 20)
-    places = recording.places(60)
-    for i, row in enumerate(places["cook"]):
-        row.time_calls = row.time_calls if i in known else None
-    write(places, recording.links(60), tmp_path / "cook")
-    assert picture(show(tmp_path / "cook")) == {"waiter": [0] * 20, "cook": cook, "baker": [0] * 20}
+    assert picture(show(cook_known_in(known, tmp_path))) == {
+        "waiter": [0] * 20,
+        "cook": cook,
+        "baker": [0] * 20,
+    }
 
 
 @pytest.mark.parametrize(
@@ -899,21 +869,17 @@ def test_choosing_a_cell_of_the_picture_moves_the_whole_page(show, width: int, e
     shows(15, "▲ 25 s")
 
 
-def test_dragging_over_the_picture_goes_on_when_the_page_moves_under_it(show) -> None:
-    """The sentence at the top gets longer when work is slow, which pushes the picture down."""
+def test_dragging_over_the_picture_goes_on_when_the_pointer_leaves_it(show) -> None:
     view = show(meals(*[USUAL] * 10, *[(4, 6, 20)] * 10))
     view.set_viewport_size({"width": 360, "height": 3000})
     view.locator("#slice").fill("0")
     row = view.locator("#picture .cells").first
-    before = row.bounding_box()
-    assert before
-    y = before["y"] + 5
-    view.mouse.move(before["x"] + 1, y)
+    room = row.bounding_box()
+    assert room
+    view.mouse.move(room["x"] + 1, room["y"] + 5)
     view.mouse.down()
-    view.mouse.move(before["x"] + before["width"] - 1, y, steps=40)
+    view.mouse.move(room["x"] + room["width"] - 1, room["y"] - 150, steps=40)
     view.mouse.up()
-    after = row.bounding_box()
-    assert after and after["y"] > y, "the picture moved from under the mouse"
     assert view.locator("#slice").input_value() == "19"
     assert view.evaluate("String(getSelection())") == "", "no text gets selected on the way"
 
@@ -921,7 +887,7 @@ def test_dragging_over_the_picture_goes_on_when_the_page_moves_under_it(show) ->
 def test_the_picture_says_what_its_numbers_and_colours_mean(show) -> None:
     view = show(meals(*[USUAL] * 20))
     heads = [" ".join(head.split()) for head in view.locator("#picture th").all_inner_texts()]
-    assert heads == ["Place", "00:00:00 00:19:00", "In this slice", "Usual"]
+    assert heads == ["Service", "00:00:00 00:19:00", "Self time", "Baseline"]
     assert view.locator("#picture tbody td:first-child").all_inner_texts() == ["waiter", "cook", "baker"]
     for scheme in ("light", "dark"):
         view.emulate_media(color_scheme=scheme)
@@ -945,9 +911,9 @@ def test_the_picture_says_what_its_numbers_and_colours_mean(show) -> None:
         assert redness[0] <= 0 and redness[-1] > 100, "from grey to red"
         meanings = view.locator("#scale span").all()
         assert [" ".join(meaning.inner_text().split()) for meaning in meanings] == [
-            "about as usual or less 36 s longer or more",
+            "near or below baseline 36 s or more above",
             "unknown",
-            "no work finished",
+            "no requests completed",
         ]
         unknown, nothing = (meaning.locator("i") for meaning in meanings[1:])
         hatching = view.locator(".cells").first.evaluate("x => getComputedStyle(x).backgroundImage")
@@ -979,7 +945,15 @@ def test_a_slice_in_which_nothing_happened_shows_dashes_and_zeros(show, tmp_path
     view.locator("#slice").fill("1")
     assert [cell(view, "desk", c) for c in ("calls", "own", "elsewhere")] == ["0", NOTHING, NOTHING]
     assert view.locator("#charts b").all_inner_texts() == [NOTHING, "0", "0"]
-    assert view.locator("#finding").inner_text() == "At 00:01:00, no work was finished."
+    assert view.locator("#finding").inner_text() == "At 00:01:00, no requests completed."
+
+
+def test_a_baseline_that_the_second_recording_does_not_give_is_unknown(show) -> None:
+    open_visit = Recording([Visit("waiter", 5, None, 500, "finished")], [], 0, 120)
+    view = show(meals(USUAL, USUAL), compared_with=open_visit)
+    assert view.locator("#finding").inner_text() == (
+        "At 00:00:00, average latency was 12 s. The baseline is unknown."
+    )
 
 
 def test_a_recording_in_which_no_work_ends_has_no_highest_average(show, tmp_path: Path) -> None:
@@ -990,7 +964,7 @@ def test_a_recording_in_which_no_work_ends_has_no_highest_average(show, tmp_path
         "",
         "00:01:00",
     ]
-    assert view.locator("#scale span").first.inner_text().split() == "about as usual or less longer".split()
+    assert view.locator("#scale span").first.inner_text().split() == "near or below baseline above".split()
     assert picture(view) == {"desk": ["empty"] * 2}
 
 
@@ -1035,7 +1009,7 @@ def test_a_place_without_records_is_unknown_and_nothing_is_zero(show, clinic_tab
     view = show(clinic_tables)
     assert [cell(view, LAB, c) for c in ("own", "elsewhere", "lost")] == ["unknown"] * 3
     assert cell(view, LAB, "wait") == "2,000 ms"
-    assert "keeps no records" in (view.locator(f'#map [data-place="{LAB}"]').text_content() or "")
+    assert "not instrumented" in (view.locator(f'#map [data-place="{LAB}"]').text_content() or "")
     assert cell(view, "nurse", "elsewhere") == "0 ms"
 
 
@@ -1128,6 +1102,4 @@ def test_the_whole_is_unknown_when_the_place_where_work_comes_in_keeps_no_record
         "",
         "08:19:00",
     ]
-    assert (
-        view.locator("#finding").inner_text() == "At 08:00:00, the recording doesn't say how long work took."
-    )
+    assert view.locator("#finding").inner_text() == "At 08:00:00, latency is unknown."

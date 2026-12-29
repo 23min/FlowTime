@@ -1,23 +1,34 @@
-"""Draw FlowTime's tables (rewrite/input-tables.md) as one page: who asks whom, and where the time goes.
+"""Draw FlowTime's tables (rewrite/input-tables.md) as a page: who asks whom, and where the time goes. A
+second page beside it shows the same in drawings.
 
 uv run page.py TABLES_FOLDER PAGE_FILE [SECOND_TABLES_FOLDER]
+uv run page.py RECORDINGS_FILE PAGES_FOLDER
 
-TABLES_FOLDER holds slices.csv and links.csv. PAGE_FILE is one HTML file that needs nothing else. The second
-folder, if given, holds the tables of a recording that shows what is usual.
+TABLES_FOLDER holds slices.csv and links.csv. PAGE_FILE is one HTML file that needs nothing else. The page
+with the drawings is another one, with "-drawings" added to the name. The second folder, if given, holds the
+tables of a recording that shows what is usual.
+
+RECORDINGS_FILE is a CSV file with a row for each recording: its `name`, the folder with its `tables`, and
+in `usual` the folder of a recording that shows what is usual, or nothing. Folders are looked up from where
+the file is. Each recording gets its pages, and the drawings get a button for each recording.
 """
 
+import csv
 import json
+import re
 import sys
 from collections import defaultdict
 from collections.abc import Iterable
 from functools import reduce
 from graphlib import TopologicalSorter
+from html import escape
 from pathlib import Path
 from statistics import mean, median
+from urllib.parse import quote
 
 from tables import Links, Places, add, calls_to, each, less, load, lost_per_call
 
-TEMPLATE = Path(__file__).with_name("page.html")
+HERE = Path(__file__).parent
 NOTHING = "–"
 
 type Point = tuple[int, float]  # a column, counted from the left, and a height from 0 at the top to 1
@@ -226,11 +237,53 @@ def facts(places: Places, links: Links, second: tuple[Places, Links] | None = No
     }
 
 
-def main(tables: Path, page: Path, second: Path | None = None) -> None:
+def drawings_beside(page: Path) -> Path:
+    """Where the page with the drawings goes."""
+    return page.with_stem(f"{page.stem}-drawings")
+
+
+def filled(template: str, **values: str) -> str:
+    """A page that needs nothing else: its template, with these values and the scripts it names put in."""
+
+    def value(name: re.Match[str]) -> str:
+        return values[name[1]] if name[1] in values else (HERE / name[1]).read_text()
+
+    return re.sub(r"{{([\w./]+)}}", value, (HERE / template).read_text())
+
+
+def button(name: str, page: Path, here: bool) -> str:
+    """A link to the drawings of a recording."""
+    current = ' aria-current="page"' if here else ""
+    return f'<a href="{drawings_beside(page).name}"{current}>{escape(name)}</a>'
+
+
+def main(
+    tables: Path, page: Path, second: Path | None = None, *, recordings: dict[str, Path] | None = None
+) -> None:
+    """Writes the pages of one recording. `recordings` says where the base page of each recording goes."""
     shown = facts(*load(tables), load(second) if second else None)
     data = json.dumps(shown, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
-    page.write_text(TEMPLATE.read_text().replace("{{FACTS}}", data))
+    drawings = drawings_beside(page)
+    buttons = "".join(button(name, other, other == page) for name, other in (recordings or {}).items())
+    page.write_text(filled("page.html", FACTS=data, BESIDE=quote(drawings.name)))
+    drawings.write_text(filled("drawings.html", FACTS=data, BESIDE=quote(page.name), RECORDINGS=buttons))
+
+
+def every(recordings: Path, folder: Path) -> None:
+    """Writes the pages of every recording in the file."""
+    with recordings.open(newline="") as file:
+        rows = list(csv.DictReader(file))
+    stems = {row["name"]: re.sub(r"\W+", "-", row["name"].lower()).strip("-") for row in rows}
+    pages = {name: folder / f"{stem}.html" for name, stem in stems.items()}
+    if len(set(pages.values())) < len(rows):
+        raise ValueError("two recordings have the same name, or names that differ only in signs")
+    folder.mkdir(parents=True, exist_ok=True)
+    beside = recordings.parent
+    for row in rows:
+        second = beside / row["usual"] if row["usual"] else None
+        main(beside / row["tables"], pages[row["name"]], second, recordings=pages)
 
 
 if __name__ == "__main__":
-    main(*map(Path, sys.argv[1:]))
+    first, *others = map(Path, sys.argv[1:])
+    (every if first.is_file() else main)(first, *others)

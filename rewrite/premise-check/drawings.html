@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowTime: where the time went, in drawings</title>
+<style>
+/* The colours come from the scheme that drawings.js puts on the root. */
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--ground); color: var(--text); font: 14px/1.5 system-ui, sans-serif; overflow-x: clip; }
+header, .bar, .stage, .strip, #period { padding-inline: max(16px, 1.2vw); }
+header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-block: 12px 8px; position: relative; }
+h1 { font-size: 18px; line-height: 1.1; font-weight: 500; margin: 0 auto 0 0; }
+button, .set a, #beside { font: 13px/1 system-ui, sans-serif; color: var(--text); background: none; border: 1px solid var(--line);
+  border-radius: 4px; min-height: 32px; padding: 0 11px; cursor: pointer; display: inline-flex; align-items: center;
+  text-decoration: none; white-space: nowrap; }
+button:hover, .set a:hover, #beside:hover { background: var(--cardOn); }
+:is(button, a):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+button[aria-pressed=true] { border-color: var(--dim); background: var(--cardOn); }
+.set { display: flex; border: 1px solid var(--line); border-radius: 4px; }
+.set:empty { display: none; }
+.set > :is(a, button) { padding: 0 8px; border: 0; border-radius: 3px; min-height: 30px; color: var(--dim); }
+.set > :is(a[aria-current], button[aria-pressed=true]) { color: var(--text); background: var(--cardOn); }
+#play { min-width: 62px; justify-content: center; }
+.menu { position: absolute; z-index: 20; top: 100%; right: max(16px, 1.2vw); width: min(330px, calc(100vw - 32px));
+  display: grid; gap: 2px; padding: 5px; background: var(--card); border: 1px solid var(--dim); border-radius: 6px; }
+.menu button { gap: 12px; text-align: left; min-height: 48px; padding: 6px 8px; border-color: transparent; line-height: 1.3; white-space: normal; }
+.menu button[aria-pressed=true] { border-color: var(--dim); }
+.menu small { display: block; font-size: 12px; color: var(--dim); }
+.chip { display: flex; align-items: flex-end; gap: 2px; flex: none; width: 74px; height: 32px; padding: 5px 6px; border: 1px solid; border-radius: 3px; }
+.chip i { flex: 1; }
+.bar { display: flex; gap: 8px 16px; align-items: center; padding-block: 2px 10px; }
+#now { font: 300 22px/1 ui-monospace, Menlo, Consolas, monospace; flex: none; font-variant-numeric: tabular-nums; }
+.finding { display: grid; align-items: center; min-height: 2.8em; max-width: 110ch; font-size: 15px; line-height: 1.4; }
+.finding > * { grid-area: 1 / 1; margin: 0; }
+.unseen, tfoot { visibility: hidden; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) clamp(330px, 24vw, 440px); gap: 10px; }
+.room { min-height: max(540px, 100vh - 270px); border: 1px solid var(--line); background: var(--patch); overflow-x: auto; overflow-y: hidden; }
+canvas { display: block; }
+.numbers { background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; font-size: 12px; line-height: 1.35; }
+.table { flex: 1 1 0; height: 0; overflow: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { position: sticky; top: 0; background: var(--card); color: var(--dim); font-weight: 400; vertical-align: bottom; }
+th, td { padding: 6px 10px 6px 0; text-align: right; font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { padding-left: 12px; text-align: left; overflow-wrap: anywhere; }
+td:first-child { padding-left: 29px; text-indent: -17px; }
+td { border-top: 1px solid var(--faint); }
+td:last-child, .unknown { color: var(--dim); }
+tr.linked td { background: var(--cardOn); }
+tr.marked td:first-child, tfoot td:first-child { font-weight: 600; }
+tfoot { line-height: 0; white-space: nowrap; }
+tfoot td { padding-block: 0; border: 0; text-indent: 0; }
+.swatch { display: inline-block; width: 9px; height: 9px; margin-right: 8px; }
+.marked .swatch { display: none; }
+.marked .mark { display: inline-block; width: 17px; text-indent: 0; }  /* as wide as the swatch with its margin */
+.swatch, #scale span i { box-shadow: inset 0 0 0 1px var(--line); }
+.hatched { background-image: repeating-linear-gradient(-45deg, var(--dim) 0 1px, transparent 1px 3.5px); }
+.read { margin: 0; padding: 10px 12px 0; border-top: 1px solid var(--line); color: var(--dim); }
+#scale { display: grid; gap: 5px; padding: 10px 12px; font-size: 12px; color: var(--dim); }
+#scale div { display: flex; justify-content: space-between; gap: 8px; }
+#scale .steps { display: flex; }
+#scale .step { flex: 1; height: 10px; }
+#scale span i { display: inline-block; width: 20px; height: 10px; margin-right: 6px; }
+.strip { position: relative; padding-block: 14px 6px; }
+#strip { width: 100%; }
+/* The slider lies over the strip and can't be seen. Its thumb is as wide as a slice, so that it lies over the chosen one. */
+#slice { position: absolute; z-index: 1; margin: 0; opacity: 0; appearance: none; cursor: crosshair; touch-action: pan-y; }
+#slice::-webkit-slider-runnable-track { height: 100%; }
+#slice::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: 100%; }
+#slice::-moz-range-thumb { width: var(--thumb); height: 100%; border: 0; border-radius: 0; }
+#slice:focus-visible + #strip { outline: 2px solid var(--text); outline-offset: 2px; }
+#period { margin: 0; padding-bottom: 16px; font-size: 12px; color: var(--dim); }
+#tip { position: fixed; z-index: 30; left: 0; top: 0; max-width: min(340px, 100vw - 16px); padding: 6px 9px; border-radius: 3px; pointer-events: none;
+  background: var(--text); color: var(--ground); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+#tip b { display: block; font-weight: 600; }
+@media (pointer: coarse) { button, #beside { min-height: 44px; } .set > :is(a, button) { min-height: 42px; } }
+@media (max-width: 1000px) {
+  body { display: flex; flex-direction: column; }
+  .stage { display: contents; }
+  .room { order: 1; margin-inline: 16px; min-height: min(560px, 100vw); }
+  .strip { order: 2; }
+  .numbers { order: 3; margin-inline: 16px; }
+  .table { flex: none; height: auto; }
+  #period { order: 4; padding-top: 12px; }
+}
+@media (max-width: 600px) {
+  h1 { width: 100%; }
+  .set { width: 100%; flex-wrap: wrap; }
+  .set > :is(a, button) { flex: 1 0 auto; justify-content: center; }
+  .bar { flex-direction: column; align-items: flex-start; }
+  .finding { align-items: start; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>FlowTime</h1>
+  <nav class="set" id="recordings" aria-label="Recording">{{RECORDINGS}}</nav>
+  <div class="set" id="layouts" role="group" aria-label="Drawing"></div>
+  <button id="scheme" aria-expanded="false" aria-controls="schemes"></button>
+  <button id="play" aria-pressed="false">Play</button>
+  <a id="beside" href="{{BESIDE}}">All numbers</a>
+  <div id="schemes" class="menu" role="group" aria-label="Colours" hidden></div>
+</header>
+<div class="bar"><output id="now" for="slice"></output><div class="finding"><p id="finding" aria-live="polite"></p></div></div>
+<div class="stage">
+  <div class="room"><canvas id="drawing" role="img"></canvas></div>
+  <div class="numbers">
+    <div class="table"><table id="places">
+      <thead><tr><th>Service</th><th>Calls</th><th>Self time</th><th>Baseline</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="read" id="about"></p>
+    <div id="scale">
+      <i class="steps"></i>
+      <div><span>near or below baseline</span><span id="strongest"></span></div>
+      <div><span><i class="hatched"></i>unknown</span><span><i></i>no requests completed</span></div>
+    </div>
+  </div>
+</div>
+<div class="strip">
+  <input id="slice" type="range" autocomplete="off" aria-label="Moment in the recording">
+  <canvas id="strip" role="img" aria-label="Average latency and arrivals over the whole recording"></canvas>
+</div>
+<p id="period"></p>
+<div id="tip" hidden></div>
+
+<script id="facts" type="application/json">{{FACTS}}</script>
+<script>
+{{shared.js}}
+</script>
+<script>
+{{../pages/playable/layouts.js}}
+</script>
+<script>
+{{../pages/playable/themes.js}}
+</script>
+<script>
+{{drawings.js}}
+</script>
+</body>
+</html>
