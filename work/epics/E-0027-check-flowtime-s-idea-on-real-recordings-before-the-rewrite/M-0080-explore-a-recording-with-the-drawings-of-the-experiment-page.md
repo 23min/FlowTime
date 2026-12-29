@@ -18,6 +18,7 @@ acs:
     - id: AC-3
       title: Unknown and no work never look calm, in any drawing
       status: open
+      tdd_phase: red
     - id: AC-4
       title: Time and places can be explored, together with the base page
       status: open
