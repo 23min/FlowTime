@@ -13,7 +13,7 @@ acs:
       tdd_phase: done
     - id: AC-2
       title: Every word and number comes from the recording
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-3
       title: Unknown and no work never look calm, in any drawing
