@@ -8,7 +8,7 @@ depends_on:
 tdd: required
 acs:
     - id: AC-1
-      title: Five drawings show a recording from the tables alone
+      title: Six drawings show a recording from the tables alone
       status: met
       tdd_phase: done
     - id: AC-2
@@ -41,7 +41,7 @@ Give every recording a second page with six drawings of the experiment page: Flo
 
 ## Acceptance criteria
 
-### AC-1 — Five drawings show a recording from the tables alone
+### AC-1 — Six drawings show a recording from the tables alone
 
 Flow, Matrix, Circle, Quiet circle, Unrolled and Waterfall each show every place of a recording. The colour is how much longer than usual work took there, and the size is how many calls it got. **Pass criterion**: browser tests on made-up tables find the strongest colour, in each of the six, only at the slow place and only while it is slow; two slow places give two; a recording in which nothing changed is calm in all six. In Quiet circle, the places that open up are the ones the base page marks in the same slices. **Edge cases**: recordings of a few slices and of hundreds; a place that nobody asks; a place that keeps no records. **Code references**: `page.py`; the second page and its tests.
 
