@@ -17,7 +17,7 @@ acs:
       tdd_phase: done
     - id: AC-3
       title: Unknown and no work never look calm, in any drawing
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-4
       title: Time and places can be explored, together with the base page
