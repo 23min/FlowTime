@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playable FlowTime</title>
+<meta name="claude:search" content="A playable model of a system under load, in the style of a modular synth patch and a live-coding music editor. Turn dials, drag cables or edit the short score, and an hour of traffic replays with sound: drops are answered calls, echoes are retries. Thin grey lines with colour only for levels, in six switchable colour schemes and five layouts: patch cables, left to right, a pin matrix, drum machine tracks and a deep-sea reef. Three sounds: 8-bit arcade with circuit bending, techno beat, and drops. Also: queue simulator, retry storm explainer, Strudel and Bitwig Grid inspired FlowTime demo.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&family=Martian+Mono:wdth,wght@75..112.5,300..700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<style>
+:root{color-scheme:dark;--ground:#121314;--patch:#0d0e0f;--card:#17191a;--cardOn:#202325;--line:#303538;--faint:#2b2f32;--text:#d5d8d9;--dim:#8f9598;--vary:#d8bb5d}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--ground);color:var(--text);font:400 14px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+header,.stage,.bar,.strip,.why{padding-inline:max(16px,1.2vw)}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-block:12px 8px;position:relative}
+h1{font-size:18px;line-height:1.1;font-weight:500;margin:0 auto 0 0}
+h2{font-size:clamp(24px,2.4vw,32px);line-height:1.12;font-weight:400;margin:0 0 .8em;max-width:26ch}
+button{font:400 13px/1 "Instrument Sans",system-ui,sans-serif;color:var(--text);background:none;border:1px solid var(--line);border-radius:4px;min-height:32px;padding:0 11px;cursor:pointer}
+button:hover{background:var(--cardOn)}button:disabled{opacity:.4;cursor:default;background:none}button:focus-visible,canvas:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--dim);background:var(--cardOn)}
+.main{background:var(--text);color:var(--ground);border-color:var(--text)}.main:hover{background:var(--dim)}
+.set{display:flex;border:1px solid var(--line);border-radius:4px}.set button{padding:0 8px;border:0;border-radius:3px;min-height:30px;color:var(--dim)}.set button[aria-pressed=true]{color:var(--text)}
+.menu{position:absolute;z-index:20;top:100%;right:max(16px,1.2vw);width:min(330px,calc(100vw - 32px));display:grid;gap:2px;padding:5px;background:var(--card);border:1px solid var(--dim);border-radius:6px}
+.menu button{display:flex;gap:12px;align-items:center;text-align:left;min-height:48px;padding:6px 8px;border-color:transparent;line-height:1.3}.menu button[aria-pressed=true]{border-color:var(--dim)}
+.menu small{display:block;font-size:12px;color:var(--dim)}#scheme{min-width:134px}.chip{display:flex;align-items:flex-end;gap:2px;flex:none;width:92px;height:32px;padding:5px 6px;border:1px solid;border-radius:3px}.chip i,.chip b{flex:1;height:5px}.chip b:nth-of-type(1){height:8px}.chip b:nth-of-type(2){height:12px}.chip b:nth-of-type(3){height:16px}.chip b:nth-of-type(4){height:20px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) clamp(330px,24vw,440px);grid-auto-rows:minmax(540px,auto);gap:10px}
+.patch{position:relative;border:1px solid var(--line);overflow:hidden;background:var(--patch)}
+canvas{display:block;width:100%}.patch canvas{position:absolute;inset:0}#patch{touch-action:pan-y}.patch.wide{overflow-x:auto;overflow-y:hidden}.wide #patch{touch-action:pan-x pan-y}#strip{touch-action:pan-y;cursor:crosshair}
+.score{background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.score .CodeMirror{flex:1 1 0;height:0;min-height:0;background:none;color:var(--text);font:350 11.5px/1.62 "Martian Mono",ui-monospace,Menlo,monospace;font-stretch:78%}
+.score .CodeMirror-lines{padding:10px 0 8px}.score .CodeMirror pre.CodeMirror-line,.score .CodeMirror pre.CodeMirror-line-like{padding:0 12px}
+.score .CodeMirror-cursor{border-left:1px solid var(--text)}.score .CodeMirror-selected,.score .CodeMirror-focused .CodeMirror-selected{background:var(--line)}
+.score .cm-label{color:var(--s-label);font-weight:500}.score .cm-method{color:var(--s-method)}.score .cm-op,.score .cm-string{color:var(--s-op)}.score .cm-number{color:var(--vary)}.score .cm-target{color:var(--s-target)}.score .cm-lens{color:var(--s-lens)}.score .cm-comment{color:var(--s-comment)}
+.score .now{box-shadow:0 0 0 1px var(--vary);border-radius:1px}.wrong{text-decoration:underline wavy var(--l3);text-underline-offset:3px}.fresh{background:var(--line)}
+.linked{background:var(--cardOn)}.lens{height:38px;margin:3px 12px 6px}.lens canvas{height:38px;background:var(--patch)}
+#error{margin:0;padding:0 12px;font-size:13px}#error:not(:empty){padding-block:8px;border-top:1px solid var(--l3)}
+#tries{display:flex;flex-wrap:wrap;gap:6px}
+.keys{display:flex;flex-wrap:wrap;gap:6px;padding:8px;border-top:1px solid var(--line)}.keys button{flex:1 1 auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding-block:2px 10px}
+#say{font-size:15px;line-height:1.4;margin:0;min-height:2.8em;flex:1 1 420px;display:flex;align-items:center;max-width:84ch}
+#clock{font:300 22px/1 "Martian Mono",ui-monospace,monospace;font-stretch:75%;flex:none;width:3.6em}
+.strip{padding-bottom:22px}
+.why{border-top:1px solid var(--line);padding-block:clamp(32px,4vw,56px)}
+.why>div{max-width:1160px;margin:auto}
+.why table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.45}
+.why th{text-align:left;font-weight:400;font-size:13px;padding:0 20px 8px 0;color:var(--dim)}
+.why td{vertical-align:top;padding:12px 20px 12px 0;border-top:1px solid var(--line);width:33.3%;color:var(--dim)}.why td:nth-child(2){color:var(--text)}
+.why code{font:350 .86em "Martian Mono",ui-monospace,monospace;font-stretch:78%;color:var(--vary)}
+.why p{max-width:72ch;margin:20px 0 0;font-size:15px;color:var(--dim)}
+@media(pointer:coarse){button{min-height:44px}.set button{min-height:42px}}
+@media(max-width:1000px){body{display:flex;flex-direction:column}.stage{display:contents}.patch{order:1;margin-inline:16px}.strip{order:2}.score{order:3;margin:0 16px 26px}.why{order:4}.score .CodeMirror{flex:none;height:auto}}
+@media(max-width:600px){h1{width:100%}.bar{flex-direction:column;align-items:flex-start;gap:6px}#say{min-height:5.6em;flex:none;align-items:flex-start}.strip{order:0;padding-bottom:12px}.set{width:100%;flex-wrap:wrap}.set button{flex:1;padding:0 6px}
+.why thead{display:none}.why tr{display:block;border-top:1px solid var(--line);padding:10px 0}.why td{display:block;width:auto;border:0;padding:2px 0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Playable FlowTime</h1>
+  <div class="set" id="tunes" role="group" aria-label="System"></div>
+  <div class="set" id="layouts" role="group" aria-label="Layout"></div>
+  <button id="size" aria-pressed="false">Modules: full</button>
+  <button id="scheme" aria-expanded="false" aria-controls="schemes">Colours</button>
+  <button id="play" aria-pressed="false">Play</button>
+  <button id="sound" aria-expanded="false" aria-controls="sounds">Sound: off</button>
+  <button id="tour" class="main">Show me, with sound</button>
+  <div id="schemes" class="menu" role="group" aria-label="Colours" hidden></div>
+  <div id="sounds" class="menu" role="group" aria-label="Sound" hidden></div>
+</header>
+<div class="bar"><div id="clock">10:00</div><p id="say"></p><div id="tries" role="group" aria-label="Try"></div></div>
+<div class="stage">
+  <div class="patch"><canvas id="patch" aria-label="The system as a patch. Everything here can also be changed in the score."></canvas></div>
+  <div class="score">
+    <div id="code" style="display:contents"></div>
+    <p id="error" role="status"></p>
+    <div class="keys"><button id="add">Add a service</button><button id="undo">Undo</button><button id="reset">Start over</button></div>
+  </div>
+</div>
+<div class="strip" style="padding-top:14px"><canvas id="strip" aria-label="The whole window: what was asked, what was answered, and every setting of the dial you last touched"></canvas></div>
+<section class="why"><div>
+  <h2>Two music tools, one flow model</h2>
+  <table>
+    <thead><tr><th>In music</th><th>In FlowTime</th><th>Try it above</th></tr></thead>
+    <tbody>
+    <tr><td>A Strudel pattern such as <code>40 [70 90] 40</code> fills one cycle.</td><td>Demand, shifts and departures fill one window of time.</td><td>Drag a bar in the first module. The number changes in the score.</td></tr>
+    <tr><td>A comma plays notes together, a <code>|</code> picks one of them.</td><td>A comma calls every service, a <code>|</code> splits the flow between them.</td><td>Pull a cable from a right-hand socket onto another module.</td></tr>
+    <tr><td>A delay fed back into itself runs away when the feedback is too high.</td><td>Retries feed failed calls back in. Too many, and the system can't recover.</td><td>Follow the loop above pricing in the web shop, and listen for its echo.</td></tr>
+    <tr><td>The clock keeps running while the code changes.</td><td>The window keeps looping while the model changes.</td><td>Edit any number while it plays.</td></tr>
+    <tr><td>Each module on the grid shows its own signal.</td><td>Each service shows its busy servers, its line and who has already left.</td><td>Watch pricing's servers turn hollow: busy, but for callers who are gone.</td></tr>
+    <tr><td>Some early synths used a board of pins instead of cables.</td><td>In Matrix, callers are rows and the services they call are columns.</td><td>Click a crossing to connect two services, or a pin to remove it.</td></tr>
+    <tr><td>A drum machine gives every sound a row of 16 steps.</td><td>In Tracks, a service fills as many steps as it is busy, and the answers are the beat.</td><td>Play the web shop in Tracks. The beat drops out, and only a fix brings it back.</td></tr>
+    <tr><td>You find a sound by turning the knob.</td><td>The model is quick enough to run every setting first.</td><td>The ring round a dial shows how each setting ends, from fine to lost. A grey ring means that dial makes no difference.</td></tr>
+    </tbody>
+  </table>
+  <p>Reef draws the same numbers as a place. What rises is alive and what sinks is lost: a creature has an arm for every server, its belly swells with the calls that wait, and it bleaches when its work comes too late. Pull a creature up with the mouse to give it more servers.</p>
+  <p>Sketches shows the same run drawn in different ways, to compare. Click one to see it large. You can change the score and the colours while you look.</p>
+  <p>What you hear in Arcade: every service is a voice on an old game console. The busier it is, the higher it plays, and the more it is asked, the louder. Healthy services are far away. One in trouble comes close: a siren climbs with its line, and work that comes too late sounds like a console with its wires crossed. The four-note march is the answers, and the hum underneath runs down when they stop.</p>
+  <p>In Beat, the kick drum is the answers, late work is a dull thud and a queue is a held chord. In Drops, each drop is work answered in time and the low swell is the line. Echoes are retries in all three. The same score always sounds the same.</p>
+  <p>The four systems and all their numbers are invented. The model is a small one written for this page, and it isn't FlowTime's engine.</p>
+</div></section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="engine.js"></script>
+<script src="tunes.js"></script>
+<script src="themes.js"></script>
+<script src="layouts.js"></script>
+<script src="tracks.js"></script>
+<script src="worlds.js"></script>
+<script src="sketches.js"></script>
+<script src="sound.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

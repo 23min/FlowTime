@@ -224,12 +224,16 @@ Bring FlowTime's static-analysis and test-discipline posture up to current best 
 
 ### Goal
 
-Find out, before the new repository or any Rust exists, whether FlowTime's way of modelling explains what real systems did. A small Python program is checked against a made-up service whose every setting is known, and then replays a recording of openshift-lab, judged against a mark fixed beforehand. If the lab's replay passes, the rewrite's Stage B starts; a miss stops the plan for a rethink.
+Show, before the new repository or any Rust exists, what happened in a real incident: its recording becomes FlowTime's tables, and one page shows how work flowed and where the time went, without any model. Then find out whether FlowTime's way of modelling explains what real systems did. A small Python program is checked against a made-up service whose every setting is known, and replays a recording of openshift-lab, set against a mark fixed beforehand. What the model misses is a finding that says where to look next.
 
 | Milestone | Title | Status |
 |---|---|---|
-| M-0073 | Read a lab run's folder into the replay's inputs | in_progress |
+| M-0073 | Show the lab's recordings on the page | done |
 | M-0074 | Replay the lab's ramp and record the premise check's verdict | draft |
 | M-0075 | Replay a bank's phone calls and judge the result | done |
-| M-0076 | Compute the wait under a CPU limit, checked on a made-up service | draft |
+| M-0076 | Compute the wait under a CPU limit, checked on a made-up service | in_progress |
+| M-0077 | Turn a real incident into FlowTime's tables | done |
+| M-0078 | Show the incident on one page | done |
+| M-0079 | Show where a recording's extra time went in one picture | in_progress |
+| M-0080 | Explore a recording with the drawings of the experiment page | draft |
 

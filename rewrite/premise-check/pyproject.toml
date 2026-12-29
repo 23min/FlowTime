@@ -3,10 +3,18 @@ name = "premise-check"
 version = "0.1.0"
 description = "The rewrite's premise check (rewrite/spec.md, Stage A): services computed step by step, and the replay."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pyarrow>=27.0.0",
+]
 
 [dependency-groups]
-dev = ["pytest", "hypothesis", "ruff", "ty"]
+dev = [
+    "pytest",
+    "hypothesis",
+    "ruff",
+    "ty",
+    "playwright",
+]
 
 [tool.uv]
 package = false
