@@ -22,7 +22,7 @@ acs:
     - id: AC-4
       title: Time and places can be explored, together with the base page
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-5
       title: The three recordings are looked at and the drawings are judged
       status: open
