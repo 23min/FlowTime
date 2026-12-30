@@ -878,6 +878,26 @@ def test_on_a_phone_a_slow_slice_is_painted_over_calm_ones_that_share_its_pixel(
     view.wait_for_function("size.startsWith(room.clientWidth) && room.clientWidth < 390")
     for drawing in ("flow", "matrix", "unrolled", "waterfall"):
         assert seen(view, drawing).strongest, drawing
+    choose(view, 0)
+    colours = view.evaluate(
+        """() => {
+          const { data } = strip.getContext("2d").getImageData(PAD, TOOK - 8, strip.width - PAD, 1);
+          return Array.from({ length: data.length / 4 }, (_, k) => data.slice(4 * k, 4 * k + 3).join(", "));
+        }"""
+    )
+    assert view.evaluate("scale[10]") in [f"rgb({colour})" for colour in colours], "the strip"
+
+
+def test_the_strongest_colour_lies_over_a_weaker_one_even_where_that_place_is_marked(show) -> None:
+    weaker, strongest = (1, 2, 6), (1, 20, 13)  # the baker is marked only in the first of them
+    view = drawings(show(meals(*[NORMAL] * 200, *[weaker, strongest] * 100, *[NORMAL] * 200)))
+    baker = view.evaluate("[200, 201].map(i => [courses[2].course[i].look, facts.places[2].standsOut[i]])")
+    assert baker == [[4, True], [10, False]]
+    view.set_viewport_size({"width": 1400, "height": 900})  # room for high blocks
+    view.wait_for_function("size.startsWith(room.clientWidth) && room.clientWidth > 900")
+    choose(view, 599)  # what comes after the chosen slice is dimmed
+    for drawing, shown in every_drawing(view):
+        assert sum(place == "baker" for place, _ in shown.strongest_slices) > 10, drawing
 
 
 def test_a_slow_slice_lies_over_unknown_ones_and_not_under_them(show, tmp_path: Path) -> None:
@@ -1254,6 +1274,7 @@ def test_the_drawings_follow_the_width_of_the_window(show, clinic_tables: Path) 
         pick(view, "waterfall")
         view.wait_for_function("canvas.clientWidth === room.clientWidth")
         assert view.evaluate("document.documentElement.scrollWidth") <= width
+        assert view.evaluate("canvas.style.touchAction") == "pan-y", "a finger can still scroll the page"
         swatches = [swatch.bounding_box() for swatch in view.locator("#scale .step").all()]
         assert len(swatches) == 11 and all(
             box and box["width"] > 5 and box["height"] >= 10 for box in swatches
@@ -1302,6 +1323,61 @@ def test_slices_in_a_row_have_no_seam_between_them_on_any_screen(show, ratio: fl
     )
     assert thinnest > 250
     assert seen(view, "waterfall").looks["cook"] == [0] * 200, "and everything is where it should be"
+
+
+def test_each_pixel_on_the_screen_has_the_colour_that_it_was_painted_in(show) -> None:
+    names = [f"{word}-service-of-the-shop" for word in ("front", "cart", "stock", "mail", "bank", "search")]
+    visits = [Visit(names[0], 60 * i, None, 60 * i + 6, "finished", on_calls=5) for i in range(40)]
+    visits += [
+        Visit(n, 60 * i, None, 60 * i + 1, "finished", on_calls=0) for n in names[1:] for i in range(40)
+    ]
+    calls = [Call(names[0], name, 60 * i, 1) for name in names[1:] for i in range(40)]
+    view = drawings(show(Recording(visits, calls, 0, 2400)))
+    view.set_viewport_size({"width": 390, "height": 800})
+    view.wait_for_function("size.startsWith(room.clientWidth) && room.clientWidth < 390")
+    choose(view, 39)
+    sizes = []
+    for drawing in DRAWINGS:
+        pick(view, drawing)
+        width, painted, same = view.evaluate(
+            """() => {
+              const read = ({ width, height }, g) => g.getImageData(0, 0, width, height).data;
+              const { over } = plan;
+              plan.over = () => {};
+              draw(last);
+              plan.over = over;
+              const [before, after] = [course, canvas].map(at => read(at, at.getContext("2d")));
+              let painted = 0, same = 0;
+              for (let at = 0; at < before.length; at += 4) {
+                if (before[at + 3] < 255) continue;
+                painted++;
+                same += [0, 1, 2].every(k => Math.abs(before[at + k] - after[at + k]) < 3);
+              }
+              return [plan.width, painted, same];
+            }"""
+        )
+        sizes.append(width)
+        assert painted > 500 and same > 0.99 * painted, (drawing, same / painted)
+    assert any(width % 1 for width in sizes), "the names make one of them a broken number of pixels wide"
+
+
+@pytest.mark.parametrize("ratio", [1, 2])
+def test_the_hatching_is_as_wide_on_a_sharp_screen(show, ratio: int) -> None:
+    view = show(without(meals(*[NORMAL] * 10), "waiter"))
+    view.add_init_script(f"Object.defineProperty(window, 'devicePixelRatio', {{ value: {ratio} }})")
+    drawings(view)
+    pick(view, "waterfall")
+    lines = view.evaluate(
+        """ratio => {
+          const { middle, long, time } = plan.tracks[1], left = -time(0) * long;
+          const { data } = course.getContext("2d")
+            .getImageData((left + 10) * ratio, middle * ratio, 240 * ratio, 1);
+          const dark = [...data].filter((_, at) => at % 4 === 3).map(part => part > 127);
+          return dark.filter((yes, k) => yes && !dark[k - 1]).length;
+        }""",
+        ratio,
+    )
+    assert lines == pytest.approx(240 / 6, abs=1)
 
 
 def test_the_lines_of_the_calls_stay_in_the_drawing_on_a_phone(show, incident_tables: Path) -> None:
@@ -1684,6 +1760,9 @@ def test_a_click_in_a_drawing_chooses_the_slice_and_a_drag_goes_on_outside_the_p
             view.mouse.down()
             view.mouse.move(1198, y)
             assert chosen(view) == 9, f"{drawing}: past the right end"
+            view.evaluate("canvas.dispatchEvent(new PointerEvent('pointercancel'))")
+            view.mouse.move(x, y)
+            assert chosen(view) == 9, f"{drawing}: the browser scrolls instead"
             view.mouse.up()
 
 
@@ -1896,7 +1975,8 @@ def test_the_link_between_the_pages_keeps_the_slice_the_drawing_and_the_colours(
 
 
 def uneven(folder: Path) -> Path:
-    """Tables whose numbers are short in one slice and long in another, and so are the sentences."""
+    """Tables whose numbers, sentences and dates are short in one slice and long in another. They start on
+    9 January, and from minute 15 on it is the 10th."""
     recording = meals(
         *[NORMAL] * 10, (1, 2, 40), None, (1, 2, 500), *[NORMAL] * 8, (30, 2, 30), NORMAL, NORMAL
     )
@@ -1904,6 +1984,8 @@ def uneven(folder: Path) -> Path:
     for i in (12, 20):
         places["cook"][i].time_calls = None
     for rows in (*places.values(), *links.values()):
+        for row in rows:
+            row.start += 8 * 86400 + 23.75 * 3600
         for part in fields(rows[15]):  # three thousand times as many meals, which take as long as the others
             value = getattr(rows[15], part.name)
             if part.name not in ("start", "seconds") and value is not None:
@@ -1927,7 +2009,9 @@ def test_nothing_moves_or_changes_its_size_while_the_slice_changes(
     view.evaluate("document.querySelectorAll('details').forEach(details => { details.open = true; })")
     moved, texts = view.evaluate(
         """() => {
-          const parts = document.querySelectorAll("h2, .panel, th, svg, canvas, #slice, #places tr, dl");
+          const parts = document.querySelectorAll(
+            "h2, .panel, th, svg, canvas, #slice, #now, .finding, #places tr, dl"
+          );
           const start = part => part.outerHTML.slice(0, 60);
           const box = part => {
             const { x, y, width, height } = part.getBoundingClientRect();

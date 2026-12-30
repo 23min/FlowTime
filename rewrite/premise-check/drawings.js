@@ -97,12 +97,10 @@ function clear(g, track, i) {
   g.globalCompositeOperation = "source-over";
 }
 
-/** A block for each slice, or for those that are `shown`, as high as `size` says, with some air between them if there
-    is room. */
-function blocks(g, track, { course, order }, size, shown = null, air = track.long / SLICES >= 4 ? 1 : 0) {
+/** A block for each slice, as high as `size` says, with some air between them if there is room. */
+function blocks(g, track, { course, order }, size, air = track.long / SLICES >= 4 ? 1 : 0) {
   const low = (1 - FILL) / 2 * track.height;
   for (const i of order) {
-    if (shown && !shown[i]) continue;
     const { look } = course[i];
     if (look === "unknown") clear(g, track, i);
     g.fillStyle = ink(look);
@@ -448,9 +446,13 @@ function quiet(room, tall) {
   return {
     ...drawn,
     course(g, track, i) {
-      thinLine(g, track, courses[i]);
+      const { course, order } = courses[i];
       const least = LEAST_OPEN / (FILL * track.height);
-      blocks(g, track, courses[i], cell => Math.max(least, sizeOf(cell)), facts.places[i].standsOut, 0);
+      for (const k of order) {  // line and block together, so that no weaker block lies over a stronger line
+        const one = { course, order: [k] };
+        thinLine(g, track, one);
+        if (facts.places[i].standsOut[k]) blocks(g, track, one, cell => Math.max(least, sizeOf(cell)), 0);
+      }
     },
     over: (g, i) => drawn.over(g, i, link => facts.places[link.to].standsOut[i]),
   };
@@ -499,7 +501,7 @@ function waterfall(room, tall) {
   const [left, long] = [drawn.end + 12, aside - 24];
   return {
     ...drawn,
-    course: (g, track, i) => blocks(g, track, courses[i], () => 1, null, 0),
+    course: (g, track, i) => blocks(g, track, courses[i], () => 1, 0),
     over(g, i) {
       drawn.over(g, i);
       for (const [k, track] of drawn.tracks.entries()) {
@@ -589,7 +591,8 @@ function draw(i) {
     for (const track of plan.tracks) track.block(g, from, to, 0, track.height);
     g.clip();
     g.globalAlpha = alpha;
-    g.drawImage(course, 0, 0, plan.width, plan.height);
+    g.resetTransform();  // pixel by pixel, also where the drawing isn't a whole number of pixels wide
+    g.drawImage(course, 0, 0);
     g.restore();
   };
   g.fillStyle = colours.patch;
@@ -612,7 +615,7 @@ function drawStrip(i) {
   const height = TOOK + CAME + AXIS + 6;
   const g = resize(strip, PAD + long, height);
   const [took, came] = [row(PAD, 0, long, TOOK), row(PAD, TOOK + 6, long, CAME)];
-  blocks(g, took, wholeCourse, sizeOf, null, 0);
+  blocks(g, took, wholeCourse, sizeOf, 0);
   g.globalCompositeOperation = "destination-over";
   const every = EVERY.find(seconds => (to - from) / seconds <= Math.max(2, long / 90));
   for (let time = Math.ceil(from / every) * every; time <= to; time += every) {

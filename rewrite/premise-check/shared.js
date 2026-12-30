@@ -69,6 +69,16 @@ function keepHeight() {
     say(el(document.getElementById("finding").parentNode, "p", { class: "unseen", "aria-hidden": true }), parts);
 }
 
+/** Keeps the time of the slice as wide as the widest one: the 9th of a month is shorter than the 10th. */
+function keepClock() {
+  const now = document.getElementById("now");
+  const wide = Array.from(new Set(facts.starts.map((_, i) => form(clock(i)))), text => {
+    now.textContent = text;
+    return now.getBoundingClientRect().width;
+  });
+  now.style.minWidth = `${highest(wide)}px`;
+}
+
 const names = new Intl.ListFormat("en-GB");
 /** The sentence about slice i, at the top of a page: its texts, each with the element that it goes in. */
 function sentence(i) {
@@ -113,6 +123,7 @@ function start() {
   slider.value = /^\d+$/.test(asked.get("slice")) ? asked.get("slice")
     : facts.whole.time.indexOf(highest(facts.whole.time));  // the start, if no time is known
   slider.addEventListener("input", move);
+  keepClock();
   keepHeight();
   move();
 }
