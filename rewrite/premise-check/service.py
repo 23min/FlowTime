@@ -19,6 +19,7 @@ from itertools import accumulate
 from typing import Literal
 
 PERIOD = 0.1  # seconds: how often Linux hands out a new allowance of CPU time, by default
+SAVED = 0.001  # seconds of CPU time that Linux lets each core keep from what it took and didn't use
 PARTS = 4  # run_limited counts work in quarters of a request's average; finer parts give nearly the same
 NEGLIGIBLE = 1e-9  # a chance this small is left out of run_limited
 
@@ -254,6 +255,11 @@ def work_of_one(spread: float) -> list[float]:
     return [chance / everything for chance in chances]
 
 
+def beyond(limit: float, chances: list[float]) -> float:
+    """How far a number goes beyond a limit on average, when chances[k] is the chance that it is k."""
+    return sum((k - limit) * chance for k, chance in enumerate(chances) if k > limit)
+
+
 def run_limited(
     state: list[float],
     arrival_rate: float,
@@ -265,19 +271,23 @@ def run_limited(
 ) -> Stretch:
     """A service under a CPU limit over a number of periods, starting from how much work may be left over.
 
-    In every period the service may use `limit` x PERIOD of CPU time. Work within that allowance is done at
-    once here, and what goes beyond it is left over for the next period. A request needs `work` CPU seconds on
-    average, and `spread` is their standard deviation as a share of that average.
+    In every period the service may use `limit` x PERIOD of CPU time, and what its cores have saved. Work
+    within that is done at once here, and what goes beyond it is left over for the next period. A request
+    needs `work` CPU seconds on average, and `spread` is their standard deviation as a share of that average.
 
-    state[k] is the chance that k parts of work are left over, a part being `work` / PARTS. How many requests
-    wait follows from that and from what a stopped request still needs. That is taken to be what is left on
-    average of work that is met at a random moment: half of it if work is constant, and more the more it
-    differs, because long work is met more often (the mean residual life of renewal theory).
+    state[k] is the chance that the service is k parts behind, a part being `work` / PARTS. The first parts
+    are saved time that it has used up, and only what goes beyond that is work left over. An allowance first
+    does that work and then fills the saved time.
+
+    How many requests wait follows from the work and from what a stopped request still needs. That is taken
+    to be what is left on average of work that is met at a random moment: half of it if work is constant, and
+    more the more it differs, because long work is met more often (the mean residual life of renewal theory).
     """
     # The wait for a core. The limit lets no more work through than this.
     core = mean_wait_fcfs(min(arrival_rate, limit / work), work, cores, 1, spread**2)
     waiting = arrival_rate * periods * PERIOD * core
-    before = sum(k * p for k, p in enumerate(state))
+    saved = SAVED * cores / work * PARTS
+    before = beyond(saved, state)
     if limit < cores:
         one = work_of_one(spread)
         expected = arrival_rate * PERIOD
@@ -292,10 +302,10 @@ def run_limited(
         by_the_end = total([extra, 1 - extra], total_work(requests, one))
         needed = PARTS * (1 + spread**2) / 2  # by a stopped request
         for _ in range(periods):
-            waiting += PERIOD / needed * sum(k * p for k, p in enumerate(total(during, state)[allowance:]))
+            waiting += PERIOD / needed * beyond(allowance + saved, total(during, state))
             left = total(by_the_end, state)
             state = [sum(left[: allowance + 1]), *left[allowance + 1 :]]
             everything = sum(state)
             state = [p / everything for p in state]
-    after = sum(k * p for k, p in enumerate(state))
-    return Stretch(waiting, arrival_rate * periods * PERIOD - (after - before) / PARTS, 0.0, state)
+    left_over = beyond(saved, state) - before
+    return Stretch(waiting, arrival_rate * periods * PERIOD - left_over / PARTS, 0.0, state)
