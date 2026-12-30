@@ -18,6 +18,9 @@ acs:
     - id: AC-3
       title: The computed wait follows a load that passes the limit and falls again
       status: open
+    - id: AC-4
+      title: The computed wait counts the time that Linux lets each core save
+      status: open
 ---
 ## Goal
 
@@ -46,6 +49,18 @@ From the load, the limit, the cores, the work per request and how much that diff
 ### AC-3 — The computed wait follows a load that passes the limit and falls again
 
 The queue left at the end of one slice carries over to the next. **Pass criterion**: for a load that climbs from 20% to 130% of the limit and falls back, in slices of 30 seconds, the computed mean wait of each slice is within the same bounds; slices between 90% and 110% are listed and not judged. **Edge cases**: the slices in which the queue drains after the load has fallen. **Code references**: `rewrite/premise-check/service.py`; `rewrite/premise-check/test_service.py`.
+
+### AC-4 — The computed wait counts the time that Linux lets each core save
+
+Linux gives each core its share of the allowance in pieces, and a core that falls idle keeps up to 1 ms of what it didn't use. That saved time shortens the wait. The simulation follows the kernel's own code (`kernel/sched/fair.c`, version 6.12), and `service.py` counts the saved time as 1 ms for each core.
+
+**Pass criterion**: in the simulation a core takes the allowance in pieces of 5 ms, gives back all but 1 ms when it falls idle, and has its use counted at every clock tick of 1 ms and whenever a request starts or ends. With very small pieces and nothing kept, its waits are those of a single shared allowance. The combinations of M-0076/AC-2 are compared again, with the same bounds and the same 95%, and Validation lists the others with both waits. If fewer than 95% are within the bounds, that is recorded, and the formula isn't changed to fit.
+
+**Edge cases**: a request that starts on a stopped core waits while other cores go on; time beyond the 1 ms per core is not saved; a limit that never stops the service still gives the formula for several servers.
+
+**Assumption**: a request starts on a free core picked at random. Linux prefers the core that a thread used last, which the simulation leaves out.
+
+**Code references**: `rewrite/premise-check/made_up.py`; `rewrite/premise-check/service.py`; `rewrite/premise-check/test_made_up.py`; `rewrite/premise-check/test_service.py`.
 
 ## Constraints
 
