@@ -57,9 +57,8 @@ The queue left at the end of one slice carries over to the next. **Pass criterio
 
 - The kernel hands the allowance to each core in pieces of 5 ms. The simulation leaves this out; the lab's replay shows whether it matters.
 - The spread of the work is measured, not chosen. In the lab's recording `loadtest-20261227T205853Z`, at 10 and 20 requests a second, a request's own time in the receiver, storage and encryption has a spread of 0.36 to 0.55 of its average. That time stands in for the CPU work, which isn't recorded per request.
-- **Where the computed wait stands** (2026-12-26). Two of the 108 combinations are outside the bounds, both with constant work of 2.4 ms: at a limit of 0.2 and a load of 80% it gives 8.5 ms against 6.6, and at 0.5 and 90% it gives 6.5 against 4.8. They stay outside until the work of requests differs by about half its average. One slow server, the formula it replaces, is outside in 83.
-- On 90 other combinations 6 are outside, 5 of them with constant work. The largest miss is about half the simulated wait, for requests of 17 ms with an allowance of 15 ms.
-- A stopped request is taken to be half done on average if work is constant. Three finer ways to count what a stopped request still needs were outside in 5, 9 and 11 of the 108. Trying more until all fit would fit the formula to the simulation, which the constraints rule out.
+- **What a stopped request still needs is taken from a standard rule**, the mean residual life of renewal theory: half its work if work is constant, more the more it differs. The rule isn't exact here, because requests that arrive while the service is stopped still need all their work. Three finer ways to count it were outside the bounds in 5, 9 and 11 of 108 combinations, against 2 (2026-12-26). Trying more until all fit would fit the formula to the simulation, which the constraints rule out.
+- One slow server, the formula this one replaces, is outside the bounds in 122 of the 162 combinations (2026-12-30).
 
 ## Surfaces touched
 
@@ -87,6 +86,18 @@ The queue left at the end of one slice carries over to the next. **Pass criterio
 - **AC-2 allows misses in 5% of the combinations** (2026-12-30). It asked for every combination until the result was known: 106 of 108 within the bounds. The other two are of requests that all need exactly the same work, and three finer formulas did worse. Trying until every combination fits would fit the formula to the simulation. The combinations now include a spread like that of the lab's requests.
 
 ## Validation
+
+**The wait at steady load** (2026-12-30). `uv run pytest -k made_up_services -rP` in `rewrite/premise-check` compares every combination and prints those outside the bounds. 157 of the 162 are within them. The others are all at loads of 80% or 90%, and the computed wait is too long in each:
+
+| Limit, cores | Work per request, ms | Spread, share of the average | Load | Made-up service, ms | Computed, ms |
+|---|---|---|---|---|---|
+| 0.2 | 1.25 | 0 | 90% | 8.7 | 11.5 |
+| 0.2 | 1.25 | 0.5 | 90% | 12.1 | 15.2 |
+| 0.2 | 2.4 | 0 | 80% | 6.6 | 8.5 |
+| 0.5 | 2.4 | 0 | 90% | 4.9 | 6.5 |
+| 0.5 | 2.4 | 0.5 | 90% | 6.9 | 8.8 |
+
+On 90 combinations that aren't in the criterion, 2 are outside the bounds: limits of 0.3 and 0.75 core, mean work of 1.7, 5 and 17 ms, a spread of 0, 0.35 and 0.75 of the average, and loads of 20, 40, 60, 75 and 85%. At a limit of 0.3 it gives 3.9 ms against 2.7 for work of 1.7 ms with a spread of 0.35 at 85%, and 3.9 against 5.5 for constant work of 17 ms at 20%.
 
 ## Deferrals
 
