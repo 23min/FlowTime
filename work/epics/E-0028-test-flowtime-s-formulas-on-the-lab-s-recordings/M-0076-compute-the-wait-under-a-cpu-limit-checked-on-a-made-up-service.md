@@ -77,7 +77,7 @@ Linux gives each core its share of the allowance in pieces, and a core that fall
 - **What a stopped request still needs is taken from a standard rule**, the mean residual life of renewal theory: half its work if work is constant, more the more it differs. The rule isn't exact here, because requests that arrive while the service is stopped still need all their work. Three finer ways to count it were outside the bounds in 5, 9 and 11 of 108 combinations, against 2 (2026-12-26). Trying more until all fit would fit the formula to the simulation, which the constraints rule out.
 - One slow server, the formula this one replaces, is outside the bounds in 124 of the 162 combinations of M-0076/AC-4 (2026-12-30).
 - **Why the computed wait is too short at a low limit.** The formula takes it that every core has saved its full 1 ms. A core that has just used its time has less, and what one core has saved doesn't help a request on another.
-- **What the simulation leaves out.** The kernel can hand returned time to stopped cores within a period, by a timer. And a core that has been idle for a while can take over a waiting request, where the simulation's cores do so only when they have just finished one. For work like the receiver's at 80 and 100 requests a second, the timer makes the waits 3 to 4% shorter and the idle cores make them 13 to 24% longer. Together they change them by 1 to 2% (2026-12-30).
+- **What the simulation leaves out.** The kernel can hand returned time to stopped cores within a period, by a timer. And a core that has been idle for a while can take over a waiting request, where the simulation's cores do so only when they have just finished one. For work like the receiver's at 80 and 100 requests a second, the timer makes the waits 3 to 4% shorter and the idle cores make them 13 to 24% longer. Together they change them by 1 to 2% (2026-12-30). A core that has used more than its own when its last request ends can still take one over in the kernel. The request then waits there for the next period, which makes the waits less than 1% longer (2026-12-30). The simulation leaves the request where it is.
 - **Which core a request starts on matters.** When every request started on the free core with the lowest number, the waits were about 25% longer than on a random one, for work like the receiver's at 80 to 100 requests a second (2026-12-30). The lab's recordings don't say which core a request ran on.
 
 ## Surfaces touched
@@ -115,22 +115,12 @@ No user-visible change: the program that computes the wait is for planning the r
 **M-0076/AC-2, the wait at steady load with one allowance for all cores** (2026-12-30, at commit f4b3e5f9). `uv run pytest -k made_up_services -rP` in `rewrite/premise-check` compared every combination and printed those outside the bounds. 157 of the 162 were within them. The others are all at loads of 80% or 90%, and the computed wait is too long in each:
 
 | Limit, cores | Work per request, ms | Spread, share of the average | Load | Made-up service, ms | Computed, ms |
-|---|---|---|---|---|
-| 1.25 | 0.5 | 90% | 7.7 | 5.4 |
-| 1.25 | 1 | 80% | 3.1 | 1.5 |
-| 2.4 | 0 | 70% | 1.4 | 0.3 |
-| 2.4 | 0 | 80% | 4.5 | 2.1 |
-| 2.4 | 0.5 | 70% | 2.2 | 0.7 |
-| 2.4 | 0.5 | 80% | 6.8 | 3.9 |
-| 2.4 | 1 | 70% | 5.9 | 3.0 |
-| 2.4 | 1 | 80% | 14.2 | 10.2 |
-| 10 | 0 | 30% | 2.6 | 1.1 |
-| 10 | 0 | 50% | 11.3 | 6.2 |
-| 10 | 0.5 | 10% | 2.5 | 0.6 |
-| 10 | 0.5 | 30% | 7.8 | 3.2 |
-| 10 | 0.5 | 50% | 20.6 | 12.2 |
-| 10 | 1 | 10% | 8.2 | 5.8 |
-| 10 | 1 | 30% | 17.2 | 12.5 |
+|---|---|---|---|---|---|
+| 0.2 | 1.25 | 0 | 90% | 8.7 | 11.5 |
+| 0.2 | 1.25 | 0.5 | 90% | 12.1 | 15.2 |
+| 0.2 | 2.4 | 0 | 80% | 6.6 | 8.5 |
+| 0.5 | 2.4 | 0 | 90% | 4.9 | 6.5 |
+| 0.5 | 2.4 | 0.5 | 90% | 6.9 | 8.8 |
 
 **M-0076/AC-3, a load that passes the limit and falls again** (2026-12-30). `uv run pytest test_climb.py -rP` in `rewrite/premise-check` compares every slice with the average of 2,000 simulated runs, which `climb.py` writes to `climb.csv`. Of the 17 judged slices 15 are within the bounds. On the way up at 80% the computed wait is 1.2 ms too short where 1 ms is allowed, and the simulated one has a standard error of 0.05 ms. At 50% on the way down it is 2.6 ms too short where 3.5 is allowed, but the simulated wait has a standard error of 2 ms, because it comes from the few runs in which the queue is still there. In the slices that aren't in the table, both waits are below 0.1 ms.
 
@@ -157,25 +147,21 @@ No user-visible change: the program that computes the wait is for planning the r
 
 | Work per request, ms | Spread, share of the average | Load | Made-up service, ms | Computed, ms |
 |---|---|---|---|---|
-| 1.25 | 0 | 90% | 4.6 | 3.1 |
-| 1.25 | 0.5 | 90% | 9.2 | 5.4 |
-| 1.25 | 1 | 80% | 3.4 | 1.5 |
-| 1.25 | 1 | 90% | 18.3 | 12.5 |
+| 1.25 | 0.5 | 90% | 7.7 | 5.4 |
+| 1.25 | 1 | 80% | 3.1 | 1.5 |
 | 2.4 | 0 | 70% | 1.4 | 0.3 |
-| 2.4 | 0 | 80% | 4.7 | 2.1 |
-| 2.4 | 0.5 | 70% | 2.3 | 0.7 |
-| 2.4 | 0.5 | 80% | 7.1 | 3.9 |
-| 2.4 | 1 | 70% | 6.0 | 3.0 |
-| 2.4 | 1 | 80% | 14.7 | 10.2 |
+| 2.4 | 0 | 80% | 4.5 | 2.1 |
+| 2.4 | 0.5 | 70% | 2.2 | 0.7 |
+| 2.4 | 0.5 | 80% | 6.8 | 3.9 |
+| 2.4 | 1 | 70% | 5.9 | 3.0 |
+| 2.4 | 1 | 80% | 14.2 | 10.2 |
 | 10 | 0 | 30% | 2.6 | 1.1 |
 | 10 | 0 | 50% | 11.3 | 6.2 |
-| 10 | 0.5 | 10% | 2.4 | 0.6 |
+| 10 | 0.5 | 10% | 2.5 | 0.6 |
 | 10 | 0.5 | 30% | 7.8 | 3.2 |
 | 10 | 0.5 | 50% | 20.6 | 12.2 |
 | 10 | 1 | 10% | 8.2 | 5.8 |
-| 10 | 1 | 30% | 17.1 | 12.5 |
-
-For work like that of the lab's services, 23 of 24 combinations are within the bounds, and 17 without the saved time: a limit of 0.2 on 6 cores, mean work of 1.32, 1.6 and 1.78 ms, a spread of 0.25 and 0.5 of the average, and 60, 80, 90 and 100 requests a second. The other one is just over 1 ms too short where 1 ms is allowed: work of 1.6 ms at 100 a second with a spread of 0.5.
+| 10 | 1 | 30% | 17.2 | 12.5 |
 
 **Tests** (2026-12-30, in this devcontainer). `uv run pytest`: 273 passed. `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check`: clean.
 
@@ -185,10 +171,13 @@ For work like that of the lab's services, 23 of 24 combinations are within the b
 
 ## Reviewer notes
 
-- With the reviewer's own simulation, written separately from the kernel's code, `made_up.py` agrees on the end of every request, for 60,000 requests like the receiver's at 60, 80, 90 and 100 requests a second.
-- A calculation that follows Linux's rules exactly can still miss step A3's mark by chance, in up to 15% of the recordings that `mark.py` makes up for one service. `M-0074` has to say beforehand what a miss for a single service means.
-- `replay_step` in `service.py` still computes a CPU limit as one slow server. `M-0074` uses `run_limited` instead, which nothing but tests and `mark.py` calls yet.
-- Declined: counting work in halves of a request instead of quarters. It is simpler and closer to the simulation, but it moves the computed waits by up to 15%, and it would be chosen after seeing the results. Eighths and quarters agree within 2%.
+- Two reviewers each wrote a simulation of their own from the kernel's code. `made_up.py` agrees with both on the end of every request, in runs of 20,000 to 60,000 requests, apart from the request that a core takes over after using more than its own (Design notes).
+- A calculation that follows Linux's rules exactly can still fail step A3's mark by chance, in 5 to 10% of the recordings that `mark.py` makes up for one service. `M-0074` has to say beforehand what a failure for a single service means.
+- `replay_step` in `service.py` still computes a CPU limit as one slow server. `M-0074` uses `run_limited` instead, which nothing but tests and `mark.py` calls yet. For that use: the state counts work in parts of `work`, so it has to be converted when the work per request changes between slices. `finished` counts work done, in requests, and not requests completed. Under a limit of all the cores or more, work left over from before is kept, but it is neither done nor counted as waiting. And the wait for a core is that of a steady load, which is far too long in a short overload when the limit is almost all the cores.
+- Declined: counting work in halves of a request instead of quarters. It is simpler and closer to the simulation, but it moves the computed waits by up to 15%, and it would be chosen after seeing the results. Eighths and quarters agree within 3%.
 - Declined: replacing the simulation of one shared allowance in `test_made_up.py` with a single example. It is the only check of mean waits against a second simulation that stays in the repository.
 - Declined: a limit on how many slices of M-0076/AC-3 may miss. Each one is listed instead.
-- What this obliges later changes to do: a change to `made_up.py` needs both tables written again (`steady.py`, `climb.py`), until `M-0074` has given its verdict. The two tests that pin the combinations and the slice that miss also turn red when the formula gets better, and this file and `rewrite/spec.md` then need the new numbers.
+- No test catches a mistake in how `climb.py` averages its runs, or in `steady.py`'s run lengths above 70% load and its constant work. A reviewer averaged the 2,000 runs separately and got `climb.csv` exactly, and simulated 139 of the 162 rows of `steady.csv` again, also exactly.
+- Rule 7 of `rewrite/spec.md` still takes a service under a CPU limit for one server at the share's speed, and says that the share sets the wait. How the model language describes such a limit is a decision still to be made.
+- What this obliges later changes to do: a change to `made_up.py` needs both tables written again (`steady.py`, `climb.py`), and the shares from `mark.py` in the epic and the ratios in the design notes measured again, until `M-0074` has given its verdict. The two tests that pin the combinations and the slice that miss also turn red when the formula gets better, and this file and `rewrite/spec.md` then need the new numbers.
+- The last independent review of the whole change approves it. The corrections it asked for are made.
