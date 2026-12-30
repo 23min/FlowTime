@@ -220,6 +220,7 @@ def facts(places: Places, links: Links, second: tuple[Places, Links] | None = No
             "inside": coming_in(places, links, "inside"),
             "time": whole,
             "usual": normal,
+            "extra": extra,
             "delayed": delayed,
         },
         "second": second and period(second),
@@ -274,14 +275,16 @@ def every(recordings: Path, folder: Path) -> None:
     with recordings.open(newline="") as file:
         rows = list(csv.DictReader(file))
     stems = {row["name"]: re.sub(r"\W+", "-", row["name"].lower()).strip("-") for row in rows}
+    if not all(stems.values()):
+        raise ValueError("a recording has a name with neither a letter nor a digit")
     pages = {name: folder / f"{stem}.html" for name, stem in stems.items()}
-    if len(set(pages.values())) < len(rows):
-        raise ValueError("two recordings have the same name, or names that differ only in signs")
+    if len({*pages.values(), *map(drawings_beside, pages.values())}) < 2 * len(rows):
+        raise ValueError("two recordings have names that would give the same file")
     folder.mkdir(parents=True, exist_ok=True)
     beside = recordings.parent
     for row in rows:
         second = beside / row["usual"] if row["usual"] else None
-        main(beside / row["tables"], pages[row["name"]], second, recordings=pages)
+        main(beside / row["tables"], pages[row["name"]], second, recordings=pages if len(rows) > 1 else None)
 
 
 if __name__ == "__main__":

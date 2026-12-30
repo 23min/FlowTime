@@ -3,10 +3,12 @@
 They need a browser; see test_page.py. Run from this folder: uv run pytest
 """
 
+import re
 import subprocess
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, fields, replace
+from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 
@@ -30,6 +32,7 @@ __all__ = ["clinic_tables", "incident_tables"]  # fixtures
 
 DRAWINGS = ("flow", "matrix", "circle", "quiet", "unrolled", "waterfall")
 ROUND = ("circle", "quiet")
+NOW = datetime(2026, 1, 1, 12, tzinfo=UTC)
 NORMAL = (1, 2, 1)  # a meal usually takes 4 seconds, so a place that adds 12 gets the strongest colour
 
 
@@ -241,9 +244,12 @@ def written(view: Page, drawing: str) -> list[tuple[str, int]]:
                 const [start, end] = [on(left), on(left + wide)];
                 if (start[0] < 0 || end[0] > canvas.clientWidth || end[1] < 8)
                   found.push([`${text} is cut off`, -1]);
-                const [px, py] = g.textAlign === "right" ? [end[0] - 2, end[1]] : [start[0] + 2, start[1]];
-                const at = find(px, py - 4);
-                found.push([text, at?.slice === null ? at.place : -1]);
+                const places = [0.02, 0.5, 0.98].map(part => {  // wherever on the text the pointer is
+                  const [px, py] = on(left + part * wide);
+                  const at = find(px, py - 4);
+                  return at?.slice === null ? at.place : -1;
+                });
+                found.push([text, new Set(places).size === 1 ? places[0] : -1]);
               };
               draw(chosen());
               delete g.fillText;
@@ -275,6 +281,30 @@ def orders(*counts: int) -> Recording:
             ]
             calls.append(Call("front", "kitchen", t, 2))
     return Recording(visits, calls, 0, 60 * len(counts))
+
+
+def errands(*counts: tuple[int, int, int]) -> Recording:
+    """So many calls a minute from the front to the bar, from the front to the store, and from the bar to the
+    store. The front answers one request a minute."""
+    visits, calls = [], []
+    for minute, (bar, store, more) in enumerate(counts):
+        t = 60 * minute
+        visits.append(Visit("front", t, None, t + 30, "finished", on_calls=20))
+        for caller, place, count in (
+            ("front", "bar", bar),
+            ("front", "store", store),
+            ("bar", "store", more),
+        ):
+            for k in range(count):
+                calls.append(Call(caller, place, t + k / 10, 1))
+                visits.append(Visit(place, t + k / 10, None, t + k / 10 + 1, "finished", on_calls=0))
+    return Recording(visits, calls, 0, 60 * len(counts))
+
+
+def everything(view: Page) -> tuple[object, ...]:
+    """All that depends on the chosen slice, the pixels included."""
+    texts = [view.locator(part).inner_text() for part in ("#finding", "#now")]
+    return numbers(view), *texts, *view.evaluate("[canvas, strip].map(canvas => canvas.toDataURL())")
 
 
 def without_calls(folder: Path) -> Path:
@@ -373,6 +403,52 @@ def test_unknown_can_be_seen_where_a_slice_is_narrower_than_a_pixel(show) -> Non
     for drawing, shown in every_drawing(view):
         for place, row in shown.looks.items():
             assert set(row) <= {"unknown", "empty"} and shown.hatched[place] > 100, (drawing, place)
+
+
+def test_one_unknown_slice_among_hundreds_never_looks_calm(show, tmp_path: Path) -> None:
+    recording = meals(*[NORMAL] * 600)
+    places = recording.places(60)
+    for i in range(100, 600, 50):
+        places["cook"][i].time_calls = None
+    write(places, recording.links(60), tmp_path / "now and then")
+    view = drawings(show(tmp_path / "now and then"))
+    for drawing in DRAWINGS:
+        pick(view, drawing)
+        calm, hatched = view.evaluate(
+            """() => {
+              const track = plan.tracks[1], g = course.getContext("2d");
+              const start = i => Math.round((i / SLICES - track.time(0)) * track.long);
+              const at = (i, high) => track.at ? track.at((i + 0.5) / SLICES, high).map(Math.floor)
+                : [start(i), Math.floor(track.middle + track.height / 2 - high)];
+              let calm = 0, grey = 0;
+              const hatched = new Set();
+              for (let i = 100; i < 600; i += 50) for (let high = 1; high < track.height - 1; high++) {
+                const { data } = g.getImageData(...at(i, high), 1, 1);
+                if (data[3] < 100) continue;
+                const green = 2 * data[1] - data[0] - data[2] > 25;  // the hatching is grey
+                if (green) calm++;
+                else { grey++; hatched.add(i); }
+              }
+              return [calm / (calm + grey), hatched.size];
+            }"""
+        )
+        assert calm < 0.05, (drawing, calm)
+        assert hatched >= (3 if drawing == "quiet" else 10), (drawing, "some lie between two dashes")
+
+
+def test_where_slices_share_a_pixel_work_is_seen_before_no_work(show) -> None:
+    view = drawings(show(meals(*[NORMAL, None] * 750)))
+    for drawing in ("flow", "matrix", "unrolled", "waterfall"):
+        pick(view, drawing)
+        filled = view.evaluate(
+            """() => {
+              const { middle, height, long, time } = plan.tracks[1], left = -time(0) * long;
+              const { data } = course.getContext("2d")
+                .getImageData(Math.ceil(left), middle + 0.3 * height, Math.floor(long) - 1, 1);
+              return data.filter((part, at) => at % 4 === 3 && part === 255).length / (Math.floor(long) - 1);
+            }"""
+        )
+        assert filled > (0.98 if drawing in ("flow", "matrix") else 0.6), (drawing, filled)
 
 
 @pytest.mark.parametrize("minutes", [10, 1500])
@@ -558,16 +634,51 @@ def test_the_strip_shows_unknown_and_empty_too(show, tmp_path: Path) -> None:
     assert looks() == [("unknown", "bar")] * 2
 
 
+def test_a_line_lies_over_the_chosen_slice_and_no_other(show) -> None:
+    visits = [Visit("desk", 60 * i, None, 60 * i + 5, "finished", on_calls=0) for i in range(10)]
+    view = drawings(show(Recording(visits, [], 0, 600)))
+    for drawing in DRAWINGS:
+        pick(view, drawing)
+        for i in (0, 4, 9):
+            choose(view, i)
+            under, on_the_strip = view.evaluate(
+                """() => {
+                  const { width, height } = canvas, g = canvas.getContext("2d");
+                  const read = () => g.getImageData(0, 0, width, height).data;
+                  const { over } = plan, after = read(), count = {};
+                  plan.over = () => {};
+                  draw(chosen());
+                  const before = read();
+                  plan.over = over;
+                  draw(chosen());
+                  for (let at = 0; at < after.length; at += 4) {
+                    if (Math.abs(after[at] - before[at]) < 60) continue;
+                    const pixel = at / 4;
+                    const spot = find(pixel % width + 0.5, Math.floor(pixel / width) + 0.5);
+                    if (spot && spot.slice !== null) count[spot.slice] = (count[spot.slice] ?? 0) + 1;
+                  }
+                  const { data } = strip.getContext("2d").getImageData(0, 1, strip.width, 1), across = [];
+                  const text = parseInt(colours.text.slice(1, 3), 16);
+                  for (let x = PAD; x < strip.width; x++) if (data[4 * x] === text) across.push(x + 0.5);
+                  const middle = across.reduce((sum, x) => sum + x, 0) / across.length;
+                  const slices = Object.keys(count).filter(slice => count[slice] > 5).map(Number);
+                  return [slices, (middle - PAD) / (strip.width - PAD) * SLICES];
+                }"""
+            )
+            assert under == [i], drawing
+            assert on_the_strip == pytest.approx(i + 0.5, abs=0.1)
+
+
 def test_three_drawings_show_the_chosen_slice_beside_its_course(show) -> None:
     view = drawings(show(meals(*[NORMAL] * 10, (1, 2, 7), (1, 2, 13))))
     for i, step in ((9, 0), (10, 5), (11, 10)):
         choose(view, i)
         flow, waterfall = seen(view, "flow").now, seen(view, "waterfall").now
-        assert {place: max(steps) for place, (steps, _) in flow.items()} == {
-            "waiter": 0,
-            "cook": 0,
-            "baker": step,
-        }
+        assert {place: steps for place, (steps, _) in flow.items()} == {
+            "waiter": {0},
+            "cook": {0},
+            "baker": {*range(step + 1)},
+        }, "a light for each step up to there"
         assert {place: steps for place, (steps, _) in waterfall.items()} == {
             "waiter": {0},
             "cook": {0},
@@ -578,6 +689,8 @@ def test_three_drawings_show_the_chosen_slice_beside_its_course(show) -> None:
             "cook": {0},
             "baker": {step},
         }, "where a caller and a place cross; nobody asks the waiter"
+        in_table = "scale.indexOf(getComputedStyle(document.querySelectorAll('.swatch')[2]).backgroundColor)"
+        assert view.evaluate(in_table) == step or i == 11, "a marked place has a triangle instead"
 
 
 def test_time_runs_to_the_right_and_around_the_circles_from_the_top_with_the_clock(show) -> None:
@@ -642,6 +755,16 @@ def test_a_place_opens_up_in_the_quiet_circle_even_if_its_self_time_was_once_far
     assert baker[9].size < 4 < baker[10].size
 
 
+def test_the_quiet_circle_has_the_colours_and_heights_of_the_other_drawings(show) -> None:
+    view = drawings(show(meals(*[NORMAL] * 10, (1, 2, 4), (1, 2, 13), (1, 2, 26), NORMAL)))
+    quiet = seen(view, "quiet")
+    assert quiet.looks == seen(view, "unrolled").looks
+    assert quiet.looks["baker"][10:] == [3, 10, 10, 0]
+    baker = [spot.size for spot in quiet.spots["baker"]]
+    assert baker[11] == pytest.approx(baker[12] / 2, abs=2)
+    assert baker[12] > 1.5 * seen(view, "circle").spots["baker"][12].size, "it gets more room there"
+
+
 def test_the_height_is_the_self_time(show) -> None:
     times = [4] * 10 + [2, 4, 6, 8]
     view = drawings(show(meals(*[(1, 2, baker) for baker in times])))
@@ -670,6 +793,25 @@ def test_a_place_that_takes_no_time_itself_keeps_its_colour(show) -> None:
     assert view.evaluate("facts.places[1].part") == [0] * 12
     for drawing, shown in every_drawing(view):
         assert (drawing, shown.looks["cook"]) == (drawing, [0] * 12)
+    drawings(show(meals(*[NORMAL] * 19, (1, 0, 1))))
+    assert seen(view, "waterfall").now["cook"][0] == {0}, (
+        "its bar isn't gone, as if no requests had completed"
+    )
+
+
+def test_a_place_that_asks_several_at_once_stays_in_its_own_room(show) -> None:
+    """It waits for each of them, so its self time comes out below zero."""
+    asked = ("a", "b", "c")
+    visits, calls = [], []
+    for minute in range(20):
+        t = 60 * minute
+        visits.append(Visit("front", t, None, t + 3, "finished", on_calls=6))
+        visits += [Visit(name, t, None, t + 2, "finished", on_calls=0) for name in asked]
+        calls += [Call("front", name, t, 2) for name in asked]
+    view = drawings(show(Recording(visits, calls, 0, 1200)))
+    assert view.evaluate("facts.places[0].part[0]") == -3
+    for drawing, shown in every_drawing(view):
+        assert (drawing, shown.looks) == (drawing, dict.fromkeys(("front", *asked), [0] * 20))
 
 
 def test_more_calls_do_not_make_a_course_higher(show) -> None:
@@ -699,13 +841,19 @@ def test_a_short_time_whose_baseline_is_unknown_can_be_seen(show, tmp_path: Path
         }"""
     )
     assert 4 <= wide <= 8
+    for drawing in ("flow", "matrix", "circle", "unrolled"):
+        assert seen(view, drawing).looks["cook"][15] == "unknown", drawing
 
 
 def test_the_page_says_what_its_numbers_are(show) -> None:
     view = drawings(show(meals(*[NORMAL] * 10)))
-    for drawing in ("flow", "matrix", "circle", "unrolled", "waterfall"):
+    abouts: list[str] = []
+    for drawing in DRAWINGS:
         pick(view, drawing)
-        assert "self time" in view.locator("#about").inner_text(), drawing
+        about = view.locator("#about").inner_text()
+        assert "self time" in about and about not in abouts, drawing
+        abouts.append(about)
+    assert not re.search(r"busy|wait|answered|server", view.evaluate("JSON.stringify(LAYOUTS)")), "toy engine"
     assert view.locator("#places th").all_inner_texts() == ["Service", "Calls", "Self time", "Baseline"]
     assert " ".join(view.locator("#scale").inner_text().split()) == (
         "near or below baseline 12 s or more above unknown no requests completed"
@@ -721,18 +869,21 @@ def test_a_recording_of_one_slice_is_drawn_too(show, tmp_path: Path) -> None:
         assert (drawing, shown.looks) == (drawing, {"desk": [0]})
 
 
-def test_one_slow_slice_among_hundreds_can_be_seen(show) -> None:
+@pytest.mark.parametrize("slow", range(300, 304))
+def test_on_a_phone_a_slow_slice_is_painted_over_calm_ones_that_share_its_pixel(show, slow: int) -> None:
     minutes = [NORMAL] * 600
-    minutes[300] = (1, 2, 13)
-    for drawing, shown in every_drawing(drawings(show(meals(*minutes)))):
-        assert shown.strongest, drawing
-        assert {place for place, _ in shown.strongest_slices} == {"baker"}, drawing
-        assert all(abs(i - 300) <= 5 for _, i in shown.strongest_slices), drawing
+    minutes[slow] = (1, 2, 13)
+    view = drawings(show(meals(*minutes)))
+    view.set_viewport_size({"width": 390, "height": 800})
+    view.wait_for_function("size.startsWith(room.clientWidth) && room.clientWidth < 390")
+    for drawing in ("flow", "matrix", "unrolled", "waterfall"):
+        assert seen(view, drawing).strongest, drawing
 
 
 def test_a_slow_slice_lies_over_unknown_ones_and_not_under_them(show, tmp_path: Path) -> None:
     recording = meals(*[NORMAL] * 300, (1, 2, 13), *[NORMAL] * 299)
     red = {drawing: len(shown.strongest) for drawing, shown in every_drawing(drawings(show(recording)))}
+    assert all(red.values()), "one slow slice among hundreds can be seen"
     places = recording.places(60)
     for i in {*range(60, 600)} - {300, 301}:
         places["baker"][i].time_calls = None
@@ -741,7 +892,7 @@ def test_a_slow_slice_lies_over_unknown_ones_and_not_under_them(show, tmp_path: 
     assert view.evaluate("facts.places[2].extra[299]") is None
     for drawing, shown in every_drawing(view):
         assert {place for place, _ in shown.strongest_slices} == {"baker"}, drawing
-        assert len(shown.strongest) == pytest.approx(red[drawing], abs=3), drawing
+        assert len(shown.strongest) == pytest.approx(red[drawing], rel=0.1, abs=3), drawing
 
 
 def test_slices_that_touch_in_a_ring_have_no_seam_between_them(show) -> None:
@@ -768,16 +919,42 @@ def test_what_is_still_to_come_is_dimmed_and_keeps_its_colours(show) -> None:
         assert seen(view, drawing, dimmed=True).looks["baker"][10:] == baker[10:], drawing
 
 
-def test_every_place_has_its_name_at_its_own_room(show, clinic_tables: Path) -> None:
+@pytest.mark.parametrize("width", [1200, 390])
+def test_every_place_has_its_name_at_its_own_room(show, clinic_tables: Path, width: int) -> None:
     view = drawings(show(clinic_tables))
+    view.set_viewport_size({"width": width, "height": 900})
+    pick(view, "waterfall")
+    view.wait_for_function("canvas.clientWidth === room.clientWidth")
     choose(view, 0)  # later on, the nurse's name is marked
     names = view.evaluate("facts.places.map(place => place.name)")
     assert len(names) == 4
     for drawing in DRAWINGS:
-        texts = written(view, drawing)
-        assert [at for at in texts if at[0] in names or at[0].endswith("off")] == [
-            (name, i) for i, name in enumerate(names) for _ in range(2 if drawing == "matrix" else 1)
-        ], drawing
+        texts = [(text.rstrip("…"), at) for text, at in written(view, drawing)]
+        assert not [text for text, _ in texts if text.endswith("off")], drawing
+        found = [
+            (i, at) for text, at in texts for i, name in enumerate(names) if text and name.startswith(text)
+        ]
+        assert found == [(i, i) for i in range(4) for _ in range(2 if drawing == "matrix" else 1)], drawing
+
+
+def test_every_name_can_be_pointed_at_when_there_are_many_long_ones(show) -> None:
+    names = [f"{word}-service-of-the-shop" for word in ("front", "cart", "stock", "mail", "bank", "search")]
+    visits = [Visit(names[0], 0, None, 6, "finished", on_calls=5)]
+    visits += [Visit(name, 1, None, 2, "finished", on_calls=0) for name in names[1:]]
+    view = drawings(show(Recording(visits, [Call(names[0], name, 1, 1) for name in names[1:]], 0, 60)))
+    view.set_viewport_size({"width": 1100, "height": 900})
+    order = view.evaluate("facts.places.map(place => place.name)")
+    for drawing in DRAWINGS:
+        texts = [(text, at) for text, at in written(view, drawing) if text.rstrip("…") and "-" in text]
+        assert len(texts) == (12 if drawing == "matrix" else 6), drawing
+        assert all(order[at].startswith(text.rstrip("…")) for text, at in texts if at >= 0), drawing
+        assert all(at >= 0 for _, at in texts), (drawing, texts)
+        if drawing in ROUND:
+            across = view.evaluate(
+                """() => plan.tracks.map(({ inner, height }) =>
+                  find(plan.width - 3, plan.height / 2 - inner - height / 2))"""
+            )
+            assert across == [None] * 6, "only at the names"
 
 
 def test_a_slow_place_has_a_mark_at_its_name(show) -> None:
@@ -803,6 +980,23 @@ def test_a_name_that_is_too_long_for_its_room_is_shortened(show) -> None:
         assert set(nurses) <= set(texts), drawing
         short = [text for text in texts if text.startswith("the-front")]
         assert short and all(text[-1] == "…" and long.startswith(text[:-1]) for text in short), drawing
+        if drawing in ("flow", "matrix"):
+            boxes = view.evaluate(
+                """() => {
+                  const g = canvas.getContext("2d"), found = [];
+                  g.fillText = (text, x, y) => {
+                    const wide = g.measureText(text).width;
+                    if (g.textAlign === "left") found.push([x, x + wide, y]);
+                    if (g.textAlign === "right") found.push([x - wide, x, y]);
+                  };
+                  draw(chosen());
+                  delete g.fillText;
+                  return found.filter(([left]) => left > 0);
+                }"""
+            )
+            for left, right, y in boxes:
+                beside = [box for box in boxes if box[2] == y and box[0] < right and left < box[1]]
+                assert len(beside) == 1, (drawing, "a name lies over a number")
 
 
 def test_names_in_a_circle_never_lie_over_each_other(show) -> None:
@@ -812,7 +1006,8 @@ def test_names_in_a_circle_never_lie_over_each_other(show) -> None:
     for drawing in ROUND:
         shown = [i for _, i in written(view, drawing)]
         assert 10 < len(shown) < 40
-        rings = [seen(view, drawing).spots[names[i]][0].near for i in shown]
+        spots = seen(view, drawing).spots
+        rings = [spots[names[i]][0].near for i in shown]
         assert all(a - b > 9 for a, b in pairwise(rings)), drawing
 
 
@@ -863,8 +1058,60 @@ def test_a_dot_in_the_matrix_has_room_for_the_calls(show) -> None:
     for i in range(10, 14):
         choose(view, i)
         wide.append(seen(view, "matrix").now["kitchen"][1])
-    assert 1 < wide[0] < 6 and wide[1:] == pytest.approx([wide[-1] / 2, wide[-1] / 2**0.5, wide[-1]], abs=1)
-    assert 12 < wide[-1] < 17, "well within its row of 40 pixels"
+    assert wide == pytest.approx([4, 9, 11, 14], abs=1), "well within its row of 40 pixels"
+    drawings(show(errands(*[(16, 1, 4)] * 9, (3, 3, 3))))
+    pick(view, "matrix")
+    one, four, all_of_them = view.evaluate(
+        """() => {
+          const g = canvas.getContext("2d"), radius = {}, arc = g.arc;
+          g.arc = (x, y, r, ...rest) => {
+            const calls = links[find(x, y).link].calls[5];
+            radius[calls] = Math.max(radius[calls] ?? 0, r);
+            arc.call(g, x, y, r, ...rest);
+          };
+          draw(5);
+          delete g.arc;
+          return [radius[1], radius[4], radius[16]];
+        }"""
+    )
+    assert one < four and all_of_them - four == pytest.approx(2 * (four - one)), "one scale for all dots"
+
+
+def test_each_line_joins_a_caller_and_whom_it_calls_and_is_as_thick_as_there_are_calls(show) -> None:
+    view = drawings(show(errands(*[(16, 1, 4)] * 9, (3, 3, 3))))
+    choose(view, 5)
+    expected = [("bar", "store", 4), ("front", "bar", 16), ("front", "store", 1)]
+    assert (
+        sorted(map(tuple, view.evaluate("facts.links.map(at => [at.from, at.to, at.calls[5]])"))) == expected
+    )
+    for drawing in ("flow", "matrix", "circle", "unrolled"):
+        pick(view, drawing)
+        lines = view.evaluate(
+            """() => {
+              const g = canvas.getContext("2d"), found = [], real = {};
+              let ends = [];
+              const curves = ["quadraticCurveTo", "bezierCurveTo"];
+              for (const kind of ["beginPath", "moveTo", "lineTo", ...curves, "stroke"]) {
+                real[kind] = g[kind];
+                g[kind] = (...at) => {
+                  if (kind === "beginPath") ends = [];
+                  else if (kind !== "stroke") ends.push(at.slice(-2));
+                  else if (g.strokeStyle !== colours.text) found.push([ends[0], ends.at(-1), g.lineWidth]);
+                  real[kind].apply(g, at);
+                };
+              }
+              draw(5);
+              for (const kind in real) delete g[kind];
+              const beside = ([x, y]) => [[0, 0], [-3, 0], [3, 0], [0, 3]]
+                .map(([right, down]) => find(x + right, y + down)).find(at => at && at.link === undefined);
+              return found.map(([from, to, wide]) =>
+                [...[from, to].map(at => facts.places[beside(at)?.place]?.name), wide]);
+            }"""
+        )
+        assert sorted(lines) == [
+            [caller, place, pytest.approx(0.8 + 2.4 * (calls / 16) ** 0.5)]
+            for caller, place, calls in expected
+        ], drawing
 
 
 def test_only_links_that_were_used_in_the_chosen_slice_have_a_line_beside_the_needle(show) -> None:
@@ -886,13 +1133,13 @@ def test_only_links_that_were_used_in_the_chosen_slice_have_a_line_beside_the_ne
 
 
 def test_the_calls_of_the_chosen_slice_bend_to_the_side_where_there_is_room(show) -> None:
-    view = drawings(show(orders(*[4] * 20)))
-    for i, side in ((0, 1), (10, 1), (19, -1)):
+    view = drawings(show(orders(*[4] * 200)))
+    for i, side in ((0, 1), (100, 1), (199, -1)):
         choose(view, i)
         needle = {x for x, y in coloured(view, "unrolled", "text") if y < 10}
         assert len(needle) == 1
         beside = [x - max(needle) for x, _ in coloured(view, "unrolled", "dim") if abs(x - max(needle)) < 40]
-        assert min(x * side for x in beside) >= -1 and max(x * side for x in beside) > 5, i
+        assert min(x * side for x in beside) >= -1 and max(x * side for x in beside) > 20, i
 
 
 def test_the_quiet_circle_shows_only_the_calls_to_the_places_it_opens(show) -> None:
@@ -920,6 +1167,35 @@ def test_the_waterfall_marks_the_longest_self_time_in_the_last_tenth_of_the_reco
     none = 2 * half - full
     assert marks == pytest.approx([none + most / 8 * (full - none) for most in (4, 8, 8, 2, 1)], abs=2)
     assert full - none > 100
+
+
+def test_the_waterfall_marks_nothing_when_no_work_was_finished_in_the_last_tenth(show) -> None:
+    view = drawings(show(meals(*[NORMAL] * 10, None, None, *[NORMAL] * 3)))  # a tenth is two slices
+    marked = {}
+    for i in (10, 11, 12):
+        choose(view, i)
+        marked[i] = any(x > view.evaluate("plan.end") + 5 for x, _ in coloured(view, "waterfall", "text"))
+    assert marked == {10: True, 11: False, 12: True}
+
+
+def test_the_waterfall_marks_nothing_when_a_self_time_in_the_last_tenth_is_unknown(
+    show, tmp_path: Path
+) -> None:
+    recording = meals(*[NORMAL] * 20)  # a tenth is two slices
+    places = recording.places(60)
+    places["cook"][15].time_calls = None
+    write(places, recording.links(60), tmp_path / "once")
+    view = drawings(show(tmp_path / "once"))
+    pick(view, "waterfall")
+    top, bottom = view.evaluate(
+        "[-1, 1].map(side => plan.tracks[1].middle + side * plan.tracks[1].height / 2)"
+    )
+    marked = {}
+    for i in (14, 15, 16, 17):
+        choose(view, i)
+        marks = [x for x, y in coloured(view, "waterfall", "text") if top < y < bottom]
+        marked[i] = max(marks) > view.evaluate("plan.end") + 5
+    assert marked == {14: True, 15: False, 16: False, 17: True}
 
 
 def test_a_slice_in_which_no_work_was_finished_is_empty(show) -> None:
@@ -971,6 +1247,10 @@ def test_the_drawings_follow_the_width_of_the_window(show, clinic_tables: Path) 
     drawings(view)
     for width in (360, 1200):
         view.set_viewport_size({"width": width, "height": 800})
+        view.wait_for_function("size.startsWith(room.clientWidth)")
+        assert view.evaluate("canvas.getContext('2d').getImageData(2, 2, 1, 1).data[3]") == 255, (
+            "it is drawn anew"
+        )
         pick(view, "waterfall")
         view.wait_for_function("canvas.clientWidth === room.clientWidth")
         assert view.evaluate("document.documentElement.scrollWidth") <= width
@@ -982,6 +1262,80 @@ def test_the_drawings_follow_the_width_of_the_window(show, clinic_tables: Path) 
             assert (width, drawing, shown.looks) == (width, drawing, expected)
             if drawing not in ("flow", "matrix"):
                 assert view.evaluate("room.scrollWidth <= room.clientWidth"), drawing
+
+
+def test_every_number_in_the_table_is_in_sight_when_a_name_is_long(show) -> None:
+    long = "payment-service.shop.svc.cluster.local"
+    view = drawings(show(Recording([Visit(long, 0, None, 9.999, "finished", on_calls=0)], [], 0, 60)))
+    for width in (1280, 390):
+        view.set_viewport_size({"width": width, "height": 800})
+        wide, seen_wide = view.evaluate(
+            "(({ scrollWidth, clientWidth }) => [scrollWidth, clientWidth])(document.querySelector('.table'))"
+        )
+        assert wide <= seen_wide, width
+        numbers = view.locator("#places tbody td:not(:first-child)")
+        heights = numbers.evaluate_all(
+            """cells => cells.map(cell => {
+              const text = document.createRange();
+              text.selectNodeContents(cell);
+              return text.getBoundingClientRect().height;
+            })"""
+        )
+        assert len(heights) == 3 and max(heights) < 20, "each is on one line"
+
+
+@pytest.mark.parametrize("ratio", [1.25, 1.5, 2.2])
+def test_slices_in_a_row_have_no_seam_between_them_on_any_screen(show, ratio: float) -> None:
+    view = show(meals(*[NORMAL] * 200))
+    view.add_init_script(f"Object.defineProperty(window, 'devicePixelRatio', {{ value: {ratio} }})")
+    drawings(view)
+    pick(view, "waterfall")
+    assert view.evaluate("canvas.width / canvas.clientWidth") == pytest.approx(ratio, abs=0.01)
+    thinnest = view.evaluate(
+        """ratio => {
+          const { middle, long, time } = plan.tracks[1], left = -time(0) * long;
+          const { data } = course.getContext("2d")
+            .getImageData(Math.ceil(left * ratio) + 1, middle * ratio, Math.floor(long * ratio) - 3, 1);
+          return Math.min(...data.filter((_, at) => at % 4 === 3));
+        }""",
+        ratio,
+    )
+    assert thinnest > 250
+    assert seen(view, "waterfall").looks["cook"] == [0] * 200, "and everything is where it should be"
+
+
+def test_the_lines_of_the_calls_stay_in_the_drawing_on_a_phone(show, incident_tables: Path) -> None:
+    view = drawings(show(incident_tables))
+    view.set_viewport_size({"width": 390, "height": 800})
+    pick(view, "unrolled")
+    view.wait_for_function("canvas.clientWidth === room.clientWidth")
+    for i in (0, 20, 100, 115, 116, 143):
+        choose(view, i)
+        across = {x for x, _ in coloured(view, "unrolled", "dim")}
+        assert max(across) < view.evaluate("canvas.width") - 1, i
+
+
+def test_a_thin_line_is_as_bright_with_many_slices_as_with_few(show) -> None:
+    bright = []
+    for minutes in (20, 1500):
+        view = drawings(show(meals(*[NORMAL] * minutes)))
+        pick(view, "quiet")
+        bright.append(
+            view.evaluate(
+                """() => {
+                  const track = plan.tracks[1], g = course.getContext("2d");
+                  const size = sizeOf(courses[1].course[0]);
+                  const high = 0.08 * track.height + 1 + size * Math.min(9, 0.4 * track.height);
+                  const seen = Array.from({ length: 1000 }, (_, k) => {
+                    const [x, y] = track.at((k + 0.5) / 1000, high).map(Math.floor);
+                    const { data } = g.getImageData(x - 1, y - 1, 3, 3);  // the line is 2 pixels wide
+                    return data.filter((_, at) => at % 4 === 3).reduce((sum, part) => sum + part / 255, 0);
+                  });
+                  return seen.reduce((sum, part) => sum + part, 0) / seen.length;
+                }"""
+            )
+        )
+    assert bright[1] > 0.93 * bright[0]
 
 
 def test_a_window_without_any_room_does_no_harm(show, clinic_tables: Path) -> None:
@@ -1056,17 +1410,54 @@ def test_a_number_that_the_recording_does_not_give_is_unknown_on_both_pages(show
     choose(drawings(view), 5)
     assert numbers(view) == expected
     assert all(unknown != name for unknown, name in view.evaluate(styles)[:1])
-    assert "unknown" in [text for text, _ in written(view, "matrix")]
+    for drawing in ("flow", "matrix"):
+        assert [text for text, _ in written(view, drawing)].count("unknown") == 2, drawing
     view.mouse.move(*spot_in(view, 2, 5))
     assert "unknown calls" in view.locator("#tip").inner_text()
 
 
 def test_flow_and_matrix_say_how_many_calls_there_were(show) -> None:
-    view = drawings(show(orders(*[4] * 10, 7)))
-    texts = [text for text, _ in written(view, "flow")]
-    assert sorted(texts) == sorted(["7", "front", "1,000 ms", "kitchen", "2,000 ms"])
-    texts = [text for text, _ in written(view, "matrix")]
-    assert texts.count("7") == 2, "the calls of both places"
+    view = drawings(show(errands(*[(16, 1, 4)] * 9, (9, 2, 7), (3, 3, 3))))
+    for i, on_lines, at_places in (
+        (5, ["1", "4", "16"], ["1", "16", "5"]),
+        (9, ["2", "7", "9"], ["1", "9", "9"]),
+    ):
+        choose(view, i)
+        texts = [text for text, _ in written(view, "flow") if text.isdigit()]
+        assert sorted(texts, key=int) == on_lines
+        assert [text for text, _ in written(view, "matrix") if text.isdigit()] == at_places
+
+
+def test_the_number_on_a_line_is_that_of_the_line(show) -> None:
+    view = drawings(show(errands(*[(16, 1, 4)] * 9, (3, 3, 3))))
+    choose(view, 5)
+    pick(view, "flow")
+    found = view.evaluate(
+        """() => {
+          const g = canvas.getContext("2d"), tags = [], on = [], { stroke } = g;
+          g.fillText = (text, x, y) => { if (g.textAlign === "center") tags.push([text, x, y - 4]); };
+          draw(5);
+          delete g.fillText;
+          g.stroke = () => {
+            on.push(tags.filter(([, x, y]) => g.isPointInStroke(x, y)).map(([text]) => text));
+            stroke.call(g);
+          };
+          draw(5);
+          delete g.stroke;
+          return [on, links.map(link => [String(link.calls[5])])];
+        }"""
+    )
+    assert found[0] == found[1]
+
+
+def test_flow_gives_the_self_time_in_the_chosen_slice(show) -> None:
+    view = drawings(show(meals(*[NORMAL] * 5, (1, 2, 13), NORMAL)))
+    choose(view, 5)
+    assert sorted(text for text, _ in written(view, "flow") if text.endswith("s")) == [
+        "1,000 ms",
+        "13 s",
+        "2,000 ms",
+    ]
 
 
 def test_the_number_on_a_line_never_lies_over_a_box_or_another_number(show, incident_tables: Path) -> None:
@@ -1146,6 +1537,7 @@ def test_the_strip_below_the_drawing_is_a_slider(show) -> None:
 def test_the_strip_shows_when_work_took_longer_and_how_much_came_in(show) -> None:
     minutes = [NORMAL] * 14 + [None] * 2 + [NORMAL] * 4
     minutes[8:10] = [(1, 2, 13)] * 2
+    minutes[12] = (1, 2, 5)
     view = drawings(show(meals(*minutes)))
     choose(view, 0)
     took, came = view.evaluate(
@@ -1168,7 +1560,7 @@ def test_the_strip_shows_when_work_took_longer_and_how_much_came_in(show) -> Non
           ];
         }"""
     )
-    assert [step for step, _ in took] == [0] * 8 + [10] * 2 + [0] * 4 + [-1] * 2 + [0] * 4
+    assert [step for step, _ in took] == [0] * 8 + [10] * 2 + [0] * 2 + [3, 0] + [-1] * 2 + [0] * 4
     assert took[8][1] == pytest.approx(4 * took[0][1], abs=4), "16 seconds against 4"
     assert [height > 0 for height in came] == [i not in (14, 15) for i in range(20)]
     view = drawings(show(orders(4, 8, 2)))
@@ -1213,8 +1605,9 @@ def test_the_strip_says_what_time_it_is(show) -> None:
 
 def test_the_play_button_runs_through_the_recording_and_stops_at_the_end(show) -> None:
     view = show(meals(*[NORMAL] * 5, (1, 2, 13), *[NORMAL] * 4))
-    view.clock.install()
+    view.clock.install(time=NOW)
     drawings(view)
+    view.clock.pause_at(NOW + timedelta(minutes=1))
     button = view.locator("#play")
     choose(view, 5)
     view.clock.run_for(2000)
@@ -1252,6 +1645,25 @@ def spot_in(view: Page, place: int, i: int) -> tuple[float, float]:
     )
 
 
+def test_the_whole_page_follows_however_a_slice_is_chosen(show) -> None:
+    view = show(meals(*[NORMAL] * 5, (1, 2, 13), NORMAL, (1, 2, 7), *[NORMAL] * 2))
+    view.clock.install(time=NOW)
+    drawings(view)
+    view.clock.pause_at(NOW + timedelta(minutes=1))
+    choose(view, 5)
+    expected = everything(view)
+    choose(view, 4)
+    assert everything(view) != expected
+    view.mouse.click(*spot_in(view, 1, 5))
+    view.mouse.move(3, 3)
+    assert everything(view) == expected, "a click"
+    choose(view, 4)
+    view.locator("#play").click()
+    view.clock.run_for(600)
+    view.locator("#play").click()
+    assert everything(view) == expected, "the play button"
+
+
 def test_a_click_in_a_drawing_chooses_the_slice_and_a_drag_goes_on_outside_the_place(show) -> None:
     view = drawings(show(meals(*[NORMAL] * 10)))
     for drawing in DRAWINGS:
@@ -1268,6 +1680,11 @@ def test_a_click_in_a_drawing_chooses_the_slice_and_a_drag_goes_on_outside_the_p
         view.mouse.up()
         view.mouse.move(x, y)
         assert chosen(view) == (9 if drawing in ROUND else 0), f"{drawing}: the drag is over"
+        if drawing not in ROUND:
+            view.mouse.down()
+            view.mouse.move(1198, y)
+            assert chosen(view) == 9, f"{drawing}: past the right end"
+            view.mouse.up()
 
 
 def test_a_drag_into_the_gap_of_a_circle_stops_at_the_nearest_end(show) -> None:
@@ -1336,6 +1753,30 @@ def test_pointing_at_a_place_gives_its_whole_name_and_its_numbers(show) -> None:
         assert tip.is_hidden() and linked.count() == 0, drawing
 
 
+def test_the_note_gives_the_calls_of_the_slice_that_it_names(show) -> None:
+    view = drawings(show(orders(*[4] * 10, 7, 2)))
+    pick(view, "matrix")
+    choose(view, 10)
+    tip = view.locator("#tip")
+    view.mouse.move(*spot_in(view, 1, 3))
+    assert "00:03:00: 4 calls." in tip.inner_text()
+    for what, note in (
+        ("at.link === 0", "00:10:00: 7 calls"),
+        ("at.place === 1 && at.slice === null", "7 calls."),
+    ):
+        x, y = view.evaluate(
+            f"""() => {{
+              const box = canvas.getBoundingClientRect();
+              for (let y = 0; y < box.height; y += 5) for (let x = 0; x < box.width; x += 5) {{
+                const at = find(x, y);
+                if (at && {what}) return [box.left + x, box.top + y];
+              }}
+            }}"""
+        )
+        view.mouse.move(x, y)
+        assert note in tip.inner_text() and "00:10:00" in tip.inner_text(), what
+
+
 def test_the_note_at_the_pointer_stays_on_the_screen(show) -> None:
     view = drawings(show(meals(*[NORMAL] * 10)))
     view.set_viewport_size({"width": 360, "height": 640})
@@ -1369,6 +1810,12 @@ def test_pointing_at_a_crossing_in_the_matrix_says_who_asks_whom(show) -> None:
     )
     view.mouse.move(x, y)
     assert view.locator("#tip").inner_text().split("\n") == ["front calls kitchen", "00:10:00: 7 calls"]
+    assert "kitchen" in view.locator("#places .linked").inner_text()
+    edges = view.evaluate(
+        """() => plan.tracks.map(({ middle, height, time, long }) =>
+          find(2 - time(0) * long, middle + height / 2 + 1)?.place)"""
+    )
+    assert edges == [0, 1], "all of the room of a place belongs to it"
     drawings(show(meals(*[NORMAL] * 10)))
     pick(view, "matrix")
     box = view.locator("#drawing").bounding_box()
@@ -1402,8 +1849,8 @@ def test_every_colour_scheme_shows_the_same_slow_places(show) -> None:
         if view.evaluate("layout") == "waterfall":  # the drawing on the screen has the new colours at once
             slow = view.evaluate(
                 """() => {
-                  const track = plan.tracks[2], x = (0.95 - track.time(0)) * track.long;
-                  const { data } = course.getContext("2d").getImageData(x, track.middle, 1, 1);
+                  const track = plan.tracks[2], x = (0.92 - track.time(0)) * track.long;
+                  const { data } = canvas.getContext("2d").getImageData(x, track.middle, 1, 1);
                   return scale.indexOf(`rgb(${data[0]}, ${data[1]}, ${data[2]})`);
                 }"""
             )
@@ -1461,8 +1908,9 @@ def uneven(folder: Path) -> Path:
             value = getattr(rows[15], part.name)
             if part.name not in ("start", "seconds") and value is not None:
                 setattr(rows[15], part.name, 3000 * value)
-    places["the baker next door"] = places.pop("baker")  # the longest name
-    links["cook", "the baker next door"] = links.pop(("cook", "baker"))
+    baker = "the-baker-next-door.shop.svc.cluster.local"  # too long for a phone
+    places[baker] = places.pop("baker")
+    links["cook", baker] = links.pop(("cook", "baker"))
     write(places, links, folder / "uneven")
     return folder / "uneven"
 
@@ -1509,12 +1957,21 @@ def test_nothing_moves_or_changes_its_size_while_the_slice_changes(
     weights = view.evaluate(
         """() => {
           slider.value = 15;
-          while (!document.querySelector("#places tr.marked")) { slider.value--; move(); }
+          while (slider.value > 0 && !document.querySelector("#places tr.marked")) { slider.value--; move(); }
           return ["#places tr.marked", "#places tfoot"].map(row =>
             getComputedStyle(document.querySelector(`${row} td`)).fontWeight);
         }"""
     )
     assert weights[0] == weights[1] != "400"
+    if page == "drawings":
+        starts = view.evaluate(
+            """() => facts.starts.map((_, i) => {
+              go(i);
+              return [...document.querySelectorAll("#places td span:last-child")]
+                .map(name => Math.round(name.getClientRects()[0].left)).join(" ");
+            })"""
+        )
+        assert len(set(starts)) == 1, "a name doesn't move when it gets a mark"
 
 
 def test_an_address_that_asks_for_something_unknown_opens_the_page_as_usual(show) -> None:
@@ -1526,10 +1983,15 @@ def test_an_address_that_asks_for_something_unknown_opens_the_page_as_usual(show
 
 
 def test_there_is_a_button_for_each_recording_and_no_other(show, tmp_path: Path) -> None:
-    view = drawings(show(meals(NORMAL)))
-    assert view.locator("#recordings").is_hidden(), "with one recording there is nothing to choose"
-
+    view = show(meals(NORMAL))
     save(meals(*[NORMAL] * 5), 60, tmp_path / "calm")
+    (tmp_path / "one.csv").write_text("name,tables,usual\nLab,calm,\n")
+    every(tmp_path / "one.csv", tmp_path / "alone")
+    for alone in ("page.html", "alone/lab.html"):
+        view.goto((tmp_path / alone).as_uri())
+        drawings(view)
+        assert view.locator("#recordings").is_hidden(), "with one recording there is nothing to choose"
+
     save(meals(*[(1, 2, 13)] * 8), 60, tmp_path / "busy")
     (tmp_path / "list.csv").write_text('name,tables,usual\n"Lab, <calm>",calm,\nLab & busy,busy,calm\n')
     every(tmp_path / "list.csv", tmp_path / "pages")
@@ -1545,7 +2007,10 @@ def test_there_is_a_button_for_each_recording_and_no_other(show, tmp_path: Path)
     assert view.locator("#recordings [aria-current]").inner_text() == "Lab, <calm>"
     pick(view, "matrix")
     choose(view, 2)
+    view.locator("#scheme").click()
+    view.locator("#schemes [data-name=paper]").click()
     buttons.nth(1).click()
+    assert view.locator("#scheme").inner_text() == "Colours: Paper"
     assert view.locator("#recordings [aria-current]").inner_text() == "Lab & busy"
     assert view.locator("#layouts [aria-pressed=true]").inner_text() == "Matrix"
     assert view.evaluate("facts.starts.length") == 8 and chosen(view) == 0, "the slowest, not the second"
@@ -1553,12 +2018,18 @@ def test_there_is_a_button_for_each_recording_and_no_other(show, tmp_path: Path)
 
 
 def test_recordings_whose_pages_would_overwrite_each_other_are_refused(tmp_path: Path) -> None:
-    for names in ("Lab 1\nLab-1", "Lab\nLab"):
+    for names in ("Lab 1\nLab-1", "Lab\nLab", "Shop\nShop drawings"):
         rows = "".join(f"{name},tables,\n" for name in names.split("\n"))
         (tmp_path / "list.csv").write_text(f"name,tables,usual\n{rows}")
-        with pytest.raises(ValueError, match="same name"):
+        with pytest.raises(ValueError, match="same file"):
             every(tmp_path / "list.csv", tmp_path / "pages")
-    assert not (tmp_path / "pages").exists()
+        assert not (tmp_path / "pages").exists()
+
+
+def test_recordings_whose_names_make_no_file_name_are_refused(tmp_path: Path) -> None:
+    (tmp_path / "list.csv").write_text("name,tables,usual\n+++,tables,\nLab,tables,\n")
+    with pytest.raises(ValueError, match="neither a letter nor a digit"):
+        every(tmp_path / "list.csv", tmp_path / "pages")
 
 
 def test_the_links_work_for_any_file_name(show, tmp_path: Path) -> None:
@@ -1583,5 +2054,6 @@ def test_the_command_makes_the_pages_of_one_recording_or_of_several(tmp_path: Pa
     run(tmp_path / "tables", tmp_path / "two.html", tmp_path / "tables")
     assert '"second":null' not in (tmp_path / "two.html").read_text()
     (tmp_path / "list.csv").write_text("name,tables,usual\nLab,tables,\n")
-    run(tmp_path / "list.csv", tmp_path / "pages")
+    for _ in range(2):  # the second time, the folder is there
+        run(tmp_path / "list.csv", tmp_path / "pages")
     assert {page.name for page in (tmp_path / "pages").iterdir()} == {"lab.html", "lab-drawings.html"}

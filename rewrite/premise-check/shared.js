@@ -72,7 +72,7 @@ function keepHeight() {
 const names = new Intl.ListFormat("en-GB");
 /** The sentence about slice i, at the top of a page: its texts, each with the element that it goes in. */
 function sentence(i) {
-  const [{ time: times, usual, delayed }, at] = [facts.whole, `At ${clock(i)}, `];
+  const [{ time: times, usual, extra: more, delayed }, at] = [facts.whole, `At ${clock(i)}, `];
   const time = times[i];
   if (time === null) return [[`${at}latency is unknown.`, "span"]];
   if (!isNumber(time)) return [[`${at}no requests completed.`, "span"]];
@@ -80,7 +80,7 @@ function sentence(i) {
   parts.push([usual === null ? ". The baseline is unknown." : `, against a baseline of ${duration(usual)}.`, "span"]);
   if (!delayed[i]) return parts;
   const list = places => names.format(places.map(place => place.name));
-  const extra = duration(time - usual);
+  const extra = duration(more[i]);
   const slow = facts.places.filter(place => place.standsOut[i]);
   if (slow.length) parts.push([` Most of the extra ${extra} was self time at `, "span"], [list(slow), "strong"], [".", "span"]);
   else parts.push([` Most of the extra ${extra} can't be attributed to a service.`, "span"]);

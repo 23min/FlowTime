@@ -83,7 +83,9 @@ dt { font-weight: 600; }
 dd { margin: 0; max-width: 72ch; }
 @media (max-width: 760px) {
   .charts, dl { grid-template-columns: 1fr; }
-  #picture tr { display: grid; grid-template-columns: 1fr auto auto; }
+  /* One grid for all rows, so that the row that can't be seen keeps the widths here too */
+  #picture { display: grid; grid-template-columns: 1fr auto auto; }
+  #picture :is(thead, tbody, tfoot, tr) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
   #picture :is(th, td):nth-child(2) { grid-area: 2 / 1 / 3 / 4; padding-left: 0; }
 }
 </style>

@@ -49,7 +49,8 @@ td { border-top: 1px solid var(--faint); }
 td:last-child, .unknown { color: var(--dim); }
 tr.linked td { background: var(--cardOn); }
 tr.marked td:first-child, tfoot td:first-child { font-weight: 600; }
-tfoot { line-height: 0; white-space: nowrap; }
+tfoot { line-height: 0; }
+tfoot td:not(:first-child) { white-space: nowrap; }
 tfoot td { padding-block: 0; border: 0; text-indent: 0; }
 .swatch { display: inline-block; width: 9px; height: 9px; margin-right: 8px; }
 .marked .swatch { display: none; }

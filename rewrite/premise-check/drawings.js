@@ -17,25 +17,25 @@ let colours, scale, hatching;
 const mix = (a, b, part) => a + (b - a) * part;
 const within = (x, low, high) => Math.min(high, Math.max(low, x));
 const busiest = highest(facts.links.map(link => highest(link.calls))) || 1;
+/** How many pixels of the canvas make one of the page. */
+const sharpness = () => Math.min(3, devicePixelRatio);
 
-/** What the drawings need to know, slice by slice: how it looks, a size from 0 to 1 or null if that is unknown, and
-    whether it stands out. The look is a step on the scale, "unknown", or "empty" if there was nothing to measure. */
-function courseOf(times, extra, standsOut) {
+/** What the drawings need to know, slice by slice: how it looks, and a size from 0 to 1 or null if that is unknown.
+    The look is a step on the scale, "unknown", or "empty" if there was nothing to measure. */
+function courseOf(times, extra) {
   const most = highest(times) || 1;
   const course = times.map((time, i) => ({
     look: typeof time === "string" ? "empty" : extra[i] === null ? "unknown" : step(extra[i]),
-    size: isNumber(time) ? time / most : null,
-    open: standsOut[i],
+    size: isNumber(time) ? Math.max(0, time) / most : null,  // it can be less than nothing, see shares() in page.py
   }));
-  // The strongest colour is painted last, so that it stays visible where a slice is narrower than a pixel.
-  const rank = i => course[i].look === "unknown" ? -1 : course[i].look;
+  // Where slices share a pixel, what is painted last is seen: the strongest colour, then unknown, then calm.
+  const rank = i => course[i].look === "unknown" ? 0.5 : course[i].look;
   const order = [...course.keys()].filter(i => course[i].look !== "empty").sort((a, b) => rank(a) - rank(b));
   return { course, order };
 }
-const courses = facts.places.map(place => courseOf(place.part, place.extra, place.standsOut));
+const courses = facts.places.map(place => courseOf(place.part, place.extra));
 const whole = facts.whole;
-const above = whole.time.map(time => isNumber(time) && whole.usual !== null ? time - whole.usual : null);
-const wholeCourse = courseOf(whole.time, above, whole.delayed);
+const wholeCourse = courseOf(whole.time, whole.extra);
 const ink = look => look === "unknown" ? hatching : scale[look];
 /** How much of its room a cell takes. If nothing about it is known, that is all of it. */
 const sizeOf = ({ size }) => size ?? 1;
@@ -52,10 +52,11 @@ function row(x, y, long, height) {
   return {
     long, height,
     middle: y + height / 2,
-    /** On whole pixels, so that narrow blocks beside each other are equally bright. */
+    /** On whole pixels of the canvas, so that nothing shines through between two blocks. */
     block(g, from, to, low, high, air = 0) {
-      const left = Math.round(x + from * long);
-      const right = Math.max(left + 1, Math.round(x + to * long) - air);
+      const whole = pixels => Math.round(pixels * sharpness()) / sharpness();
+      const left = whole(x + from * long);
+      const right = Math.max(left + whole(1), whole(x + to * long) - whole(air));
       g.rect(left, y + height - high, right - left, high - low);
     },
     time: px => (px - x) / long,
@@ -80,18 +81,30 @@ function ring(cx, cy, inner, height) {
     /** From 1 on, the point is in the gap. */
     time: (px, py) => ((Math.atan2(py - cy, px - cx) / TAU + 1.25) % 1) / TURN,
     find(px, py) {
-      const out = Math.hypot(px - cx, py - cy) - inner;
-      return out >= 0 && out < height ? this.time(px, py) : null;
+      const [out, time] = [Math.hypot(px - cx, py - cy) - inner, this.time(px, py)];
+      return out >= 0 && out < height && time < 1 ? time : null;
     },
   };
 }
 
-/** A block for each slice that `shown` allows, as high as `size` says, with some air between them if there is room. */
-function blocks(g, track, { course, order }, size, shown = () => true, air = track.long / SLICES >= 4 ? 1 : 0) {
+/** Takes away what others have painted in the room of slice i, so that it doesn't shine through the hatching. */
+function clear(g, track, i) {
+  g.globalCompositeOperation = "destination-out";
+  g.fillStyle = "black";
+  g.beginPath();
+  track.block(g, i / SLICES, (i + 1) / SLICES, 0, track.height);
+  g.fill();
+  g.globalCompositeOperation = "source-over";
+}
+
+/** A block for each slice, or for those that are `shown`, as high as `size` says, with some air between them if there
+    is room. */
+function blocks(g, track, { course, order }, size, shown = null, air = track.long / SLICES >= 4 ? 1 : 0) {
   const low = (1 - FILL) / 2 * track.height;
   for (const i of order) {
-    if (!shown(course[i])) continue;
+    if (shown && !shown[i]) continue;
     const { look } = course[i];
+    if (look === "unknown") clear(g, track, i);
     g.fillStyle = ink(look);
     g.beginPath();
     const high = low + Math.max(look === "unknown" ? LEAST_HATCHED : LEAST, size(course[i]) * FILL * track.height);
@@ -112,20 +125,22 @@ function ground(g, track) {
 function thinLine(g, track, { course, order }) {
   const high = Math.min(9, 0.4 * track.height);
   const level = i => (1 - FILL) / 2 * track.height + 1 + sizeOf(course[i]) * high;
-  g.lineWidth = 2;
+  const over = 0.5 / track.long;  // half a pixel, so that nothing shines through before the next slice
   for (const i of order) {
     const unknown = course[i].look === "unknown";
+    if (unknown) clear(g, track, i);
     const edge = j => (course[j]?.look ?? "empty") === "empty" ? level(i) : (level(i) + level(j)) / 2;
     const heights = [edge(i - 1), level(i), edge(i + 1)];
     const parts = 2 * Math.ceil(60 / SLICES);  // an even number, so that one of the points is the middle
     g.strokeStyle = unknown ? colours.dim : scale[course[i].look];
     g.setLineDash(unknown ? [3, 3] : []);
     g.lineDashOffset = i / SLICES * track.long;  // so that the dashes run on from slice to slice
+    g.lineWidth = 2;
     g.beginPath();
     for (let k = 0; k <= parts; k++) {
       const along = 2 * k / parts;
       const height = along < 1 ? mix(heights[0], heights[1], along) : mix(heights[1], heights[2], along - 1);
-      g.lineTo(...track.at((i + along / 2) / SLICES, height));
+      g.lineTo(...track.at((i + along / 2) / SLICES + (k === parts ? over : 0), height));
     }
     g.stroke();
   }
@@ -160,13 +175,14 @@ function shorten(text, room) {
 
 /** Which place and slice a point belongs to, from the room of each place. The slice is null beside a name. */
 const sliceAt = time => time < 1 ? Math.floor(time * SLICES) : null;
-const onTracks = tracks => (x, y) => {
-  for (const [place, track] of tracks.entries()) {
+function find(x, y) {
+  for (const [place, track] of plan.tracks.entries()) {
     const time = track.find(x, y);
     if (time !== null) return { place, slice: sliceAt(time) };
   }
-  return null;
-};
+  const at = plan.beside?.(x, y);
+  return at?.place in facts.places ? { slice: null, ...at } : null;
+}
 
 /** The calls in slice i as lines beside the needle, bent to the side where there is room. */
 function callLines(g, i, shown, curve) {
@@ -182,8 +198,9 @@ function callLines(g, i, shown, curve) {
 }
 
 /* The drawings. Each says how large it is in a room this wide and high, where the courses go, and what else it draws:
-   `course` is painted once, `under` and `over` for each slice, and `ground` asks for a line under each course. `find`
-   says what a point belongs to: a place, and a slice or null, and in Matrix also a link. */
+   `course` paints one of them, once, if they aren't the usual blocks, `under` and `over` paint for each slice, and
+   `ground` asks for a line under each course. `beside` says which place a point beside the courses belongs to, and in
+   Matrix also which link. */
 
 const BOX = { wide: 156, high: 64, side: 9 };
 const boxes = LAY.flow(
@@ -214,10 +231,8 @@ function flow(room, tall) {
     return LAY.track({ a: { x: ax + BOX.wide, y: ay + BOX.high / 2 }, b: { x: bx, y: by + BOX.high / 2 } }, slots);
   });
   const tags = tagsOn(paths, facts.places.map((_, i) => [...corner(i), BOX.wide, BOX.high]));
-  const find = onTracks(tracks);
   return {
     width, height, tracks, ground: true,
-    course: g => tracks.forEach((track, i) => blocks(g, track, courses[i], sizeOf)),
     under(g, i) {
       for (const [k, { seg }] of paths.entries()) {
         g.strokeStyle = colours.cable;
@@ -261,12 +276,9 @@ function flow(room, tall) {
     over(g, i) {
       for (const track of tracks) needleIn(g, track, i);
     },
-    find(x, y) {
-      const place = facts.places.findIndex((_, i) => {
-        const [left, top] = corner(i);
-        return x >= left && x <= left + BOX.wide && y >= top && y <= top + BOX.high;
-      });
-      return place < 0 ? null : find(x, y) ?? { place, slice: null };
+    beside(x, y) {
+      const inside = ([left, top]) => x >= left && x <= left + BOX.wide && y >= top && y <= top + BOX.high;
+      return { place: facts.places.findIndex((_, i) => inside(corner(i))) };
     },
   };
 }
@@ -286,7 +298,7 @@ function tagsOn(paths, taken) {
         return at;
       }
     }
-    return null;  // the pointer and the other page still give the number
+    return null;  // Matrix and the other page still give the number
   });
 }
 
@@ -308,7 +320,6 @@ function matrix(room, tall) {
   return {
     width: Math.max(room, label + places * wide + (turned ? 0.72 * longest : 8)), height: Math.max(tall, top + places * high + 12),
     tracks, ground: true,
-    course: g => tracks.forEach((track, i) => blocks(g, track, courses[i], sizeOf)),
     under(g, i) {
       g.fillStyle = colours.line;
       for (let line = 0; line < places; line++)
@@ -329,7 +340,7 @@ function matrix(room, tall) {
       for (const track of tracks) needleIn(g, track, i);
       for (const link of links) {
         const { look } = courses[link.to].course[i];
-        const size = Math.max(2.5, most * Math.sqrt((link.calls[i] ?? 0) / busiest));
+        const size = mix(2.5, most, Math.sqrt((link.calls[i] ?? 0) / busiest));
         const dot = (radius, colour) => {
           g.fillStyle = colour;
           g.beginPath();
@@ -356,13 +367,14 @@ function matrix(room, tall) {
         g.restore();
       }
     },
-    find(px, py) {
-      const [column, line] = [Math.floor((px - label) / wide), Math.floor((py - top) / high)];
-      if (!(line in facts.places)) return line < 0 && column in facts.places ? { place: column, slice: null } : null;
-      if (column < 0) return { place: line, slice: null };
-      if (column === line) return onTracks(tracks)(px, py) ?? { place: line, slice: null };
+    beside(px, py) {
+      const line = Math.floor((py - top) / high);
+      const slant = turned && line < 0 ? top - 10 - py : 0;  // a turned name goes as far to the right as it goes up
+      const column = Math.floor((px - slant - label) / wide);
+      if (line < 0) return { place: column };
+      if (column < 0 || column === line) return { place: line };
       const link = links.findIndex(({ from, to }) => from === line && to === column);
-      return link < 0 ? null : { place: column, slice: null, link };
+      return link < 0 ? null : { place: column, link };
     },
   };
 }
@@ -390,9 +402,13 @@ function rings(room, tall, parts) {
     edge -= thick;
     return ring(cx, cy, edge, thick);
   });
+  const nameAt = track => cy - track.inner - track.height / 2;
   return {
     width, height, tracks,
-    find: onTracks(tracks),
+    beside(x, y) {
+      if (tracks[0].time(x, y) < 1) return null;
+      return { place: tracks.findIndex(track => Math.abs(nameAt(track) - y) < track.height / 2) };
+    },
     over(g, i, shown) {
       const at = (i + 0.5) / SLICES;
       g.strokeStyle = colours.text;
@@ -410,7 +426,7 @@ function rings(room, tall, parts) {
       });
       let above = -Infinity;
       for (const [k, track] of tracks.entries()) {
-        const y = cy - track.inner - track.height / 2 + 4;
+        const y = nameAt(track) + 4;
         if (y - above < 10) continue;
         above = y;
         write(g, shorten(facts.places[k].name, Math.min(1.7 * track.inner, cx) - 16), cx - 8, y, "right", colours.dim);
@@ -423,38 +439,33 @@ function circle(room, tall) {
   const drawn = rings(room, tall, facts.places.map(() => 1));
   return {
     ...drawn, ground: true,
-    course: g => drawn.tracks.forEach((track, i) => blocks(g, track, courses[i], sizeOf)),
     over: (g, i) => drawn.over(g, i, () => true),
   };
 }
 
 function quiet(room, tall) {
-  const drawn = rings(room, tall, courses.map(({ course }) => course.some(cell => cell.open) ? 4 : 1));
+  const drawn = rings(room, tall, facts.places.map(place => place.standsOut.includes(true) ? 4 : 1));
   return {
     ...drawn,
-    course: g => drawn.tracks.forEach((track, i) => {
+    course(g, track, i) {
       thinLine(g, track, courses[i]);
       const least = LEAST_OPEN / (FILL * track.height);
-      blocks(g, track, courses[i], cell => Math.max(least, sizeOf(cell)), cell => cell.open, 0);
-    }),
-    over: (g, i) => drawn.over(g, i, link => courses[link.to].course[i].open),
+      blocks(g, track, courses[i], cell => Math.max(least, sizeOf(cell)), facts.places[i].standsOut, 0);
+    },
+    over: (g, i) => drawn.over(g, i, link => facts.places[link.to].standsOut[i]),
   };
 }
 
-/** Rows of `low` to `most` pixels high, with the names in front and `aside` pixels kept free behind them. */
-function rows(room, tall, low, most, aside) {
+/** Rows of at least `low` pixels high, with the names in front and `aside` pixels kept free behind them. */
+function rows(room, tall, low, aside) {
   const names = within(0.18 * room, 60, 170);
-  const high = within((tall - 16) / facts.places.length, low, most);
+  const high = within((tall - 16) / facts.places.length, low, 90);
   const height = high * facts.places.length;
   const long = room - names - aside;
   const tracks = facts.places.map((_, i) => row(names, 8 + i * high, long, high));
-  const find = onTracks(tracks);
   return {
     width: room, height: Math.max(tall, height + 16), tracks, ground: true, end: names + long,
-    find(x, y) {
-      const place = Math.floor((y - 8) / high);
-      return find(x, y) ?? (place in facts.places ? { place, slice: null } : null);
-    },
+    beside: (x, y) => ({ place: Math.floor((y - 8) / high) }),
     over(g, i) {
       for (const track of tracks) needleIn(g, track, i);
       for (const [k, place] of facts.places.entries())
@@ -465,16 +476,16 @@ function rows(room, tall, low, most, aside) {
 }
 
 function unrolled(room, tall) {
-  const drawn = rows(room, tall, 26, 90, 16);
+  const drawn = rows(room, tall, 26, 16);
   return {
     ...drawn,
-    course: g => drawn.tracks.forEach((track, i) => blocks(g, track, courses[i], sizeOf)),
     over(g, i) {
       drawn.over(g, i);
       const x = drawn.needle(i);
       callLines(g, i, () => true, (link, side) => {
         const [a, b] = [link.from, link.to].map(place => drawn.tracks[place].middle);
-        const bend = side * (6 + 0.34 * Math.abs(a - b));
+        const free = (side > 0 ? room - x : x) - 2;  // the curve gets three quarters as far as its bend
+        const bend = side * Math.min(6 + 0.34 * Math.abs(a - b), free / 0.75);
         g.moveTo(x, a);
         g.bezierCurveTo(x + bend, a, x + bend, b, x, b);
       });
@@ -484,11 +495,11 @@ function unrolled(room, tall) {
 
 function waterfall(room, tall) {
   const aside = within(0.16 * room, 70, 170);
-  const drawn = rows(room, tall, 20, 90, aside);
+  const drawn = rows(room, tall, 20, aside);
   const [left, long] = [drawn.end + 12, aside - 24];
   return {
     ...drawn,
-    course: g => drawn.tracks.forEach((track, i) => blocks(g, track, courses[i], () => 1, () => true, 0)),
+    course: (g, track, i) => blocks(g, track, courses[i], () => 1, null, 0),
     over(g, i) {
       drawn.over(g, i);
       for (const [k, track] of drawn.tracks.entries()) {
@@ -500,8 +511,9 @@ function waterfall(room, tall) {
           g.fillStyle = ink(cell.look);
           g.fillRect(left, top, Math.max(cell.look === "unknown" ? LEAST_HATCHED : LEAST, sizeOf(cell) * long), high);
         }
-        const recent = courses[k].course.slice(Math.max(0, i + 1 - Math.ceil(SLICES / 10)), i + 1).map(({ size }) => size);
-        if (!recent.some(isNumber)) continue;
+        const recent = courses[k].course.slice(Math.max(0, i + 1 - Math.ceil(SLICES / 10)), i + 1)
+          .filter(({ look }) => look !== "empty").map(({ size }) => size);
+        if (!recent.length || recent.includes(null)) continue;
         g.fillStyle = colours.text;
         g.fillRect(Math.round(left + highest(recent) * long), top, 2, high);
       }
@@ -515,7 +527,7 @@ const LAYOUTS = {
   flow: ["Flow", flow, "The call graph from left to right, with the number of calls on each line. In a box, the lights show the chosen bin, and below them is the self time over the whole recording."],
   matrix: ["Matrix", matrix, "Callers are rows and callees are columns. The larger the dot where they cross, the more calls. The diagonal has the self time of each service over the whole recording."],
   circle: ["Circle", circle, "A ring for each service, with callers outside callees. Time runs clockwise. The height is the self time, each service relative to its own maximum."],
-  quiet: ["Quiet circle", quiet, "A ring for each service. It is a thin line, dashed where the self time is unknown, and widens while that is most of the extra latency."],
+  quiet: ["Quiet circle", quiet, "A ring for each service. It is a thin line, dashed where the extra time is unknown, and widens while most of the extra latency is self time there."],
   unrolled: ["Unrolled", unrolled, "A row for each service, with callers above callees. The height is the self time, each service relative to its own maximum. The lines are the calls in the chosen bin."],
   waterfall: ["Waterfall", waterfall, "The colour over time, a row for each service. The bars on the right are the self time in the chosen bin, each service relative to its own maximum. The mark on each is the peak over the tenth of the recording up to then."],
 };
@@ -528,7 +540,7 @@ const course = document.createElement("canvas");
 let layout, plan;  // the name of the drawing, and where everything in it goes
 
 function resize(canvas, width, height) {
-  const ratio = Math.min(3, devicePixelRatio);
+  const ratio = sharpness();
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
   canvas.style.width = `${width}px`;
@@ -540,11 +552,10 @@ function resize(canvas, width, height) {
 
 /** Slanted lines, for what is unknown. They run on from block to block, so that narrow ones are hatched too. */
 function hatch() {
-  const [size, ratio] = [6, Math.min(3, devicePixelRatio)];
+  const size = 6;
   const tile = document.createElement("canvas");
-  tile.width = tile.height = Math.round(size * ratio);
-  const g = tile.getContext("2d");
-  g.scale(tile.width / size, tile.width / size);
+  const g = resize(tile, size, size);
+  g.setTransform(tile.width / size, 0, 0, tile.width / size, 0, 0);  // a whole number of pixels, so that tiles meet
   g.strokeStyle = colours.dim;
   g.lineWidth = 1.5;
   for (const shift of [-size, 0, size]) {  // the corners belong to the lines beside this one
@@ -563,7 +574,9 @@ function fit() {
   const tall = parseFloat(getComputedStyle(room).minHeight) - 2;  // without the borders
   plan = LAYOUTS[layout][1](Math.max(200, room.clientWidth), Math.max(200, tall));
   resize(canvas, plan.width, plan.height);
-  plan.course(resize(course, plan.width, plan.height));
+  const { tracks, course: paint = (g, track, i) => blocks(g, track, courses[i], sizeOf) } = plan;
+  const g = resize(course, plan.width, plan.height);
+  tracks.forEach((track, i) => paint(g, track, i));
   canvas.style.touchAction = plan.width > room.clientWidth ? "pan-x pan-y" : "pan-y";
 }
 
@@ -599,22 +612,21 @@ function drawStrip(i) {
   const height = TOOK + CAME + AXIS + 6;
   const g = resize(strip, PAD + long, height);
   const [took, came] = [row(PAD, 0, long, TOOK), row(PAD, TOOK + 6, long, CAME)];
-  for (const track of [took, came]) {
-    g.fillStyle = colours.patch;
-    g.beginPath();
-    track.block(g, 0, 1, 0, track.height);
-    g.fill();
-  }
-  const [begin, end] = [from, to];
-  const every = EVERY.find(seconds => (end - begin) / seconds <= Math.max(2, long / 90));
-  for (let time = Math.ceil(begin / every) * every; time <= end; time += every) {
-    const x = PAD + (time - begin) / (end - begin) * long;
+  blocks(g, took, wholeCourse, sizeOf, null, 0);
+  g.globalCompositeOperation = "destination-over";
+  const every = EVERY.find(seconds => (to - from) / seconds <= Math.max(2, long / 90));
+  for (let time = Math.ceil(from / every) * every; time <= to; time += every) {
+    const x = PAD + (time - from) / (to - from) * long;
     g.fillStyle = colours.faint;
     g.fillRect(Math.round(x), 0, 1, TOOK + CAME + 6);
     const text = time % 86400 === 0 ? shortDay(time) : timeOfDay(time).slice(0, every < 60 ? 8 : 5);
     if (x > PAD + textWidth(text) / 2 && x < PAD + long - textWidth(text) / 2) write(g, text, x, height - 5, "center", colours.dim);
   }
-  blocks(g, took, wholeCourse, sizeOf, () => true, 0);
+  g.fillStyle = colours.patch;
+  g.beginPath();
+  for (const track of [took, came]) track.block(g, 0, 1, 0, track.height);
+  g.fill();
+  g.globalCompositeOperation = "source-over";
   const most = highest(whole.arrived) || 1;
   for (const [colour, height] of [
     [colours.cable, n => n && Math.max(1, n / most * 0.9 * CAME)],
@@ -692,7 +704,9 @@ function dress(name) {
     const level = Math.min(levels.length - 2, Math.floor(at));
     return `rgb(${levels[level].map((part, k) => Math.round(mix(part, levels[level + 1][k], at - level))).join(", ")})`;
   });
-  document.querySelectorAll("#scale .step").forEach((swatch, i) => { swatch.style.background = scale[i]; });
+  const steps = document.querySelector("#scale .steps");
+  steps.textContent = "";
+  for (const colour of scale) el(steps, "i", { class: "step", style: `background: ${colour}` });
   byId("scheme").textContent = `Colours: ${colours.title}`;
   for (const button of byId("schemes").children) button.setAttribute("aria-pressed", button.dataset.name === name);
 }
@@ -728,7 +742,6 @@ function play(on) {
 }
 byId("play").addEventListener("click", () => play(playing === null));
 
-const find = (x, y) => plan.find(x, y);
 const spot = event => { const box = canvas.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]; };
 let held = null;  // the course that is being dragged over
 canvas.addEventListener("pointerdown", event => {
@@ -771,8 +784,6 @@ function point(at, event) {
   tip.style.transform = `translate(${Math.max(8, x)}px, ${Math.max(8, y)}px)`;
 }
 
-const steps = document.querySelector("#scale .steps");
-for (let i = 0; i <= STEPS; i++) el(steps, "i", { class: "step" });
 byId("strongest").textContent = strongest;
 dress(Object.hasOwn(SCHEMES, asked.get("colours")) ? asked.get("colours") : "graphite");
 pick(Object.hasOwn(LAYOUTS, asked.get("layout")) ? asked.get("layout") : "flow");
