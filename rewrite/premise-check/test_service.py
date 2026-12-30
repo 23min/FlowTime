@@ -3,13 +3,18 @@
 Run from this folder: uv run pytest
 """
 
+import csv
 import math
+from concurrent.futures import ProcessPoolExecutor
 
 import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from service import (
+    PARTS,
+    PERIOD,
+    SAVED,
     Service,
     Stretch,
     erlang_c,
@@ -17,8 +22,11 @@ from service import (
     mean_wait_fcfs,
     mean_wait_ps,
     replay_step,
+    run_limited,
     run_queue,
+    work_of_one,
 )
+from steady import COMBINATIONS, CORES, TABLE, simulate
 
 
 @pytest.mark.parametrize("offered", [0.1, 0.5, 0.9, 0.99])
@@ -274,3 +282,163 @@ def test_every_piece_is_accounted_for(
     assert inside + arrival_rate * seconds == pytest.approx(
         stretch.finished + stretch.left + left_inside, rel=1e-6
     )
+
+
+def settled_wait(row: dict[str, str]) -> float:
+    """The mean wait once a combination's load has lasted so long that the wait no longer changes."""
+    limit, work, spread = (float(row[column]) for column in ("limit", "work", "spread"))
+    rate = float(row["load"]) * limit / work
+    state, before = [1.0], -1.0
+    while True:
+        stretch = run_limited(state, rate, work, spread, limit, CORES, periods=50)
+        if stretch.waiting <= before * 1.001:
+            return stretch.waiting / (rate * 5)
+        state, before = stretch.state, stretch.waiting
+
+
+def test_the_wait_under_a_cpu_limit_is_mostly_the_made_up_services() -> None:
+    """Within 25%, or 1 ms where the made-up service's wait is under 4 ms (rewrite/spec.md, step A2). That
+    asks for 95% of the combinations. The formula reaches 91%, and M-0076's Validation lists the others.
+    `uv run pytest -k made_up_services -rP` prints them."""
+    with TABLE.open(newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert len(rows) == 162
+
+    with ProcessPoolExecutor() as pool:
+        computed = list(pool.map(settled_wait, rows))
+    misses = []
+    for row, ours in zip(rows, computed, strict=True):
+        wait = float(row["wait"])
+        if abs(ours - wait) > (0.001 if wait < 0.004 else 0.25 * wait):
+            misses.append(row["limit"])
+            print(*row.values(), f"computed {ours:.7f}")
+    assert misses == ["0.2"] * 15
+
+
+def test_the_table_of_simulated_waits_is_what_steady_py_makes() -> None:
+    """Every combination is in it, and one in which requests differ and wait is simulated again."""
+    combination = 0.2, 0.0024, 0.5, 0.7
+    with TABLE.open(newline="") as file:
+        rows = {
+            tuple(float(r[c]) for c in ("limit", "work", "spread", "load")): r for r in csv.DictReader(file)
+        }
+    assert tuple(rows) == COMBINATIONS
+    row = rows[combination]
+    wait, error = simulate(*combination)
+    assert [f"{wait:.7f}", f"{error:.7f}"] == [row["wait"], row["error"]]
+    assert wait > 0.001
+
+
+def test_a_limit_that_never_stops_the_service_leaves_the_wait_for_a_core() -> None:
+    rate, work, cores = 240, 0.010, 3
+    second = run_limited([1.0], rate, work, 1, limit=3, cores=cores, periods=10)
+    assert second.waiting / rate == pytest.approx(mean_wait_fcfs(rate, work, cores, 1, 1))
+    assert second.state == [1.0]
+
+
+@pytest.mark.parametrize(
+    "far_behind, rate, periods",
+    [
+        ([0.0] * 200 * PARTS + [0.5] + [0.0] * 40 * PARTS + [0.5], 80, 100),  # catches up after about 60
+        ([0.0] * 95 + [1.0], 0, 2),  # two allowances do 90 parts, and the time saved is worth 13
+    ],
+)
+def test_a_service_far_behind_gets_the_same_answer_as_period_by_period(
+    far_behind: list[float], rate: float, periods: int
+) -> None:
+    state = far_behind
+    waiting = finished = 0.0
+    for _ in range(periods):
+        period = run_limited(state, rate, 0.0018, 0.5, limit=0.2, cores=6, periods=1)
+        state, waiting, finished = period.state, waiting + period.waiting, finished + period.finished
+    together = run_limited(far_behind, rate, 0.0018, 0.5, limit=0.2, cores=6, periods=periods)
+    assert together.waiting == pytest.approx(waiting, rel=1e-5)
+    assert together.finished == pytest.approx(finished, rel=1e-5)
+    assert together.state == pytest.approx(state, abs=1e-6)
+
+
+@pytest.mark.parametrize("rate", [500, 3000])
+def test_below_the_limit_or_beyond_it_requests_also_wait_for_a_core(
+    rate: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The limit is half of the two cores, so they do the work of 1000 requests a second at most."""
+    monkeypatch.setattr("service.SAVED", 0)
+    two, plenty = (run_limited([1.0], rate, 0.001, 0.5, limit=1, cores=c, periods=10) for c in (2, 1000))
+    core = mean_wait_fcfs(min(rate, 1000), 0.001, 2, 1, 0.25)
+    assert two.waiting - plenty.waiting == pytest.approx(rate * core, rel=1e-6)
+
+
+def test_more_work_than_the_cores_can_do_is_refused_when_the_limit_does_not_stop_it() -> None:
+    with pytest.raises(ValueError, match="cores"):
+        run_limited([1.0], 220, 0.010, 1, limit=2, cores=2, periods=10)
+
+
+def test_a_long_request_is_done_allowance_by_allowance() -> None:
+    """Three requests of 40 ms with an allowance of 20 ms, half a request, per period."""
+    waiting = [0.0] * 3 * PARTS + [1.0]
+    four = run_limited(waiting, 0, 0.040, 0, limit=0.2, cores=4, periods=4)
+    assert four.state == pytest.approx([0.0] * PARTS + [1.0])
+    assert four.finished == pytest.approx(2)
+    assert run_limited(waiting, 0, 0.040, 0, limit=0.2, cores=4, periods=6).state == pytest.approx([1])
+
+
+def test_an_allowance_between_two_parts_is_kept_on_average() -> None:
+    """An allowance of two and a half parts, with five parts waiting."""
+    part = 0.040 / PARTS
+    period = run_limited([0, 0, 0, 0, 0, 1.0], 0, 0.040, 0, limit=2.5 * part / PERIOD, cores=4, periods=1)
+    assert period.state == pytest.approx([0, 0, 0.5, 0.5])
+
+
+@pytest.mark.parametrize("spread", [0, 0.01, 0.5, 1, 2])
+def test_the_work_of_one_request_has_its_average_and_its_spread(spread: float) -> None:
+    chances = work_of_one(spread)
+    average = sum(k * p for k, p in enumerate(chances))
+    variance = sum((k - average) ** 2 * p for k, p in enumerate(chances))
+    assert sum(chances) == pytest.approx(1)
+    assert average == pytest.approx(PARTS)
+    # Sharing work between two whole parts adds up to a quarter of a part squared.
+    assert (spread * PARTS) ** 2 - 1e-4 <= variance <= (spread * PARTS) ** 2 + 0.25
+
+
+@pytest.mark.parametrize("spread, needed", [(0, 0.5), (0.5, 0.625), (1, 1)])
+def test_a_stopped_request_still_needs_what_is_left_of_work_met_at_random(
+    spread: float, needed: float
+) -> None:
+    """With next to no allowance, the work of three requests stays, and it is what 3 / `needed` still need."""
+    period = run_limited([0.0] * 3 * PARTS + [1.0], 0, 0.040, spread, limit=1e-9, cores=4, periods=1)
+    left = 3 - 4 * SAVED / 0.040  # each core's saved time covers some of it
+    assert period.waiting == pytest.approx(left / needed * PERIOD, rel=1e-6)
+
+
+def test_an_allowance_does_the_work_that_waits_and_then_fills_the_time_saved() -> None:
+    """An allowance of 4 ms per period, the work of one request, and room for 4 ms on four cores."""
+    one_waits = [0.0] * 2 * PARTS + [1.0]
+    first = run_limited(one_waits, 0, 0.004, 0, limit=0.04, cores=4, periods=1)
+    assert first.finished == pytest.approx(1)
+    second = run_limited(first.state, 0, 0.004, 0, limit=0.04, cores=4, periods=1)
+    assert second.finished == pytest.approx(0)
+    assert second.state == pytest.approx([1])
+
+
+@settings(deadline=None)  # a busy machine is not a failure
+@given(
+    rate=st.floats(0, 100),
+    work=st.floats(0.0005, 0.02),
+    spread=st.floats(0, 2),
+    limit=st.floats(0.1, 1),
+    inside=st.integers(0, 40),
+)
+def test_a_limited_service_carries_its_work_on(rate, work, spread, limit, inside) -> None:
+    start = [0.0] * inside + [1.0]
+
+    whole = run_limited(start, rate, work, spread, limit, 2, periods=6)
+
+    assert sum(whole.state) == pytest.approx(1)
+    left_out = 1e-3  # of a request: negligible chances don't count
+    assert (
+        0 <= whole.finished <= min((limit * 0.6 + 2 * SAVED) / work, inside / PARTS + rate * 0.6) + left_out
+    )
+    first = run_limited(start, rate, work, spread, limit, 2, periods=2)
+    second = run_limited(first.state, rate, work, spread, limit, 2, periods=4)
+    assert first.waiting + second.waiting == pytest.approx(whole.waiting)
+    assert first.finished + second.finished == pytest.approx(whole.finished, abs=left_out)

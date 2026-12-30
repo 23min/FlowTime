@@ -12,4 +12,9 @@ FlowTime does the rest: it translates the files into its own tables (`input-tabl
 
 **Wanted next:** the rising load recorded twice more, for the test of FlowTime's formulas: 10, 20, 40, 60, 80, 90 and 100 requests a second, a minute each, at random moments, with the same setup and on a quiet machine both times. The lab says which one is the second, and that one stays unopened until FlowTime has calculated its waiting times.
 
-**One question before that:** can the lab also record when each request reaches the system? A service's own record starts when it starts on a request, so the wait before the receiver is in no file. The cluster's router sees each request arrive; its averages, read every 30 seconds, are too coarse. If this isn't something the lab would normally record, FlowTime does without it, and the receiver doesn't count in the test.
+**With them, when each request arrived.** The lab records this from now on; earlier recordings don't have it. The lab tested it with 20 single requests, and will check it under load on the new recordings.
+
+- **What it is:** the moment a request's first byte reached the cluster's router, in front of the receiver, from the router's own log. A service's own record starts only when it starts on a request, so this is the one file that shows the wait before the receiver.
+- **How exact:** in whole milliseconds and rounded down twice, so about 1 ms early on average and up to 2. A single short wait says nothing; averages do, less that 1 ms. The wait includes a little of the router's own time.
+- **How it fits the traces:** one line per request, with the same `correlation.id` as the receiver's span.
+- **Where:** `elasticsearch/router/` in the recording's folder. Its README explains each field; they are read by name, not by position.
