@@ -135,10 +135,11 @@ def test_a_request_that_starts_on_a_running_core_has_its_use_counted() -> None:
 
 
 def test_a_core_gives_nothing_back_while_it_still_has_a_request() -> None:
-    """Two requests on each core. The one with 5 ms is done with its first at 1 ms and goes on with the other,
-    so the core that took 3 ms has to stop at 3 ms, with 1 ms of its second request to go."""
-    ended = serve([0, 0, 0, 0], [0.0005, 0.001, 0.003, 0.003], limit=0.08, cores=2)
-    assert ended == pytest.approx([0.001, 0.002, 0.101, 0.0035])
+    """Two requests on each core, and an allowance of 8 ms. The core that took 5 ms of it is done with its
+    first request at 2.4 ms and keeps the rest for its second. So the core that took the other 3 ms stops at
+    3 ms, with 1.2 ms of work to go."""
+    ended = serve([0, 0, 0, 0], [0.0012, 0.0012, 0.003, 0.003], limit=0.08, cores=2)
+    assert ended == pytest.approx([0.0024, 0.0024, 0.1012, 0.0042])
 
 
 def test_what_a_core_gives_back_is_there_for_the_others() -> None:

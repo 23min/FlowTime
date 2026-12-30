@@ -26,7 +26,7 @@ from service import (
     run_queue,
     work_of_one,
 )
-from steady import CORES, TABLE, simulate
+from steady import COMBINATIONS, CORES, TABLE, simulate
 
 
 @pytest.mark.parametrize("offered", [0.1, 0.5, 0.9, 0.99])
@@ -316,13 +316,14 @@ def test_the_wait_under_a_cpu_limit_is_mostly_the_made_up_services() -> None:
 
 
 def test_the_table_of_simulated_waits_is_what_steady_py_makes() -> None:
-    """One combination in which requests differ and wait."""
+    """Every combination is in it, and one in which requests differ and wait is simulated again."""
     combination = 0.2, 0.0024, 0.5, 0.7
     with TABLE.open(newline="") as file:
-        rows = csv.DictReader(file)
-        [row] = [
-            r for r in rows if tuple(float(r[c]) for c in ("limit", "work", "spread", "load")) == combination
-        ]
+        rows = {
+            tuple(float(r[c]) for c in ("limit", "work", "spread", "load")): r for r in csv.DictReader(file)
+        }
+    assert tuple(rows) == COMBINATIONS
+    row = rows[combination]
     wait, error = simulate(*combination)
     assert [f"{wait:.7f}", f"{error:.7f}"] == [row["wait"], row["error"]]
     assert wait > 0.001

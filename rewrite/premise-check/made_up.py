@@ -4,7 +4,8 @@ Linux gives a limited service an allowance of CPU time for every period. Its cor
 a core that has used up its own while the allowance is gone stops until the next period. What the allowance
 has left at the end of a period is lost, but a core keeps a little of the piece it took last.
 Left out: a timer lets what a core gives back reach stopped cores within the period, and a core that has been
-idle for a while can take over a waiting request. M-0076 says how much they matter.
+idle for a while, or has just used more than its own, can take over a waiting request. M-0076 says how much
+they matter.
 Kernel documentation: https://docs.kernel.org/scheduler/sched-bwc.html
 Kernel code: https://github.com/torvalds/linux/blob/v6.12/kernel/sched/fair.c
 
