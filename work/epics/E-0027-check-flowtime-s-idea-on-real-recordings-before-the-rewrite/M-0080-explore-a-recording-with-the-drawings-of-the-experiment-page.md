@@ -117,7 +117,7 @@ No user-visible change: the programs are part of planning the rewrite, and FlowT
 
 ## Validation
 
-**The three recordings**, 2026-12-30, in this devcontainer. Drawn with `page.py` at `4da04b92`, the lab's slow recording compared with the steady one, and opened in Chromium. The colours, the self times and the slices in which a ring opens were read from the page. The rest was seen in pictures of the six drawings and of the base page.
+**The three recordings**, 2026-12-30, in this devcontainer. Drawn with `page.py` at `bb5f407a`, the lab's slow recording compared with the steady one, and opened in Chromium. The colours, the self times and the slices in which a ring opens were read from the page. The rest was seen in pictures of the six drawings and of the base page.
 
 All six drawings have the same colours, from the same steps as the base page:
 
@@ -138,10 +138,10 @@ Only the base page shows the work in progress, and how the latency of a call div
 
 The maintainer's judgment, 2026-12-30: all six drawings stay.
 
-**The code**, at `4da04b92`:
+**The code**, at `bb5f407a`:
 
-- `pytest`, in ten parts at once: 334 passed and 1 skipped, with the shop's recording and a browser present. The skipped test needs the bank's calls. `ruff check .`, `ruff format --check .` and `ty check`: clean.
-- 243 bugs planted one at a time: the tests catch 238. One changes nothing that can be seen. Four are left open on purpose, see the last point of the reviewer notes.
+- `pytest`, in ten parts at once: 338 passed and 1 skipped, with the shop's recording and a browser present. The skipped test needs the bank's calls. `ruff check .`, `ruff format --check .` and `ty check`: clean.
+- Bugs planted one at a time: at `4da04b92` the tests catch 238 of 243. One changes nothing that can be seen. Four are left open on purpose, see the last point of the reviewer notes. Of 12 more, in the code that has changed since then, they catch all.
 
 ## Deferrals
 
@@ -160,6 +160,7 @@ What this obliges later changes to do, until step B2 replaces the pages or `rewr
 Known limits:
 
 - Above the largest extra time on the scale all colours are the same. The heights go on, but each place has its own scale, so one very long self time makes all its others low.
+- On a phone, a swipe that starts on a drawing chooses a slice before the page scrolls, as it does on the base page's charts.
 - Not tried: a finger on a real phone, Firefox and Safari, and what a screen reader says.
 
 Declined:
@@ -167,3 +168,5 @@ Declined:
 - SVG in place of the canvas. It would make the tests and the pointing simpler, but every drawing would have to be written again. Worth asking again when B2 takes a drawing over.
 - The browser's own pop-up for the colour menu, numbered file names, no least size for tiny windows, and fewer explained terms. Each saves a few lines and makes something visible worse.
 - Tests for the least height and width of a cell in Matrix, the line under a course and the speed of playing. Nobody asked for particular values.
+
+The last independent review of the whole change asked for changes. Each defect it found is fixed with a test; no reviewer has read those last fixes.
