@@ -55,7 +55,7 @@ For the chosen slice, the page gives each place's calls, its part of the time an
 
 ### AC-3 — Unknown and no work never look calm, in any drawing
 
-Where the extra time is unknown the drawing is hatched, or dashed where it is only a thin line, and where no work was finished it is empty, by the rules of `M-0079/AC-2`. **Pass criterion**: a browser test finds unknown, no work and as usual in each of the six drawings, and no two of them look alike. **Edge cases**: a place that is unknown throughout, as the checkout is in the shop's recording; a slice that is unknown at every place because the parts add up to far more than the whole. **Code references**: the second page and its tests.
+Where the extra time is unknown the drawing is hatched, or dashed where it is only a thin line, and where no work was finished it is empty, by the rules of `M-0079/AC-2`. Where slices are narrower than a pixel, a pixel shows the strongest colour among its slices, then unknown, then as usual, and no work only if none of them had any. **Pass criterion**: a browser test finds unknown, no work and as usual in each of the six drawings, and no two of them look alike. **Edge cases**: a place that is unknown throughout, as the checkout is in the shop's recording; a slice that is unknown at every place because the parts add up to far more than the whole. **Code references**: the second page and its tests.
 
 ### AC-4 — Time and places can be explored, together with the base page
 
@@ -109,13 +109,15 @@ Buttons choose the drawing. The strip below it, a play button and a click in a d
 
 ## Release note
 
+No user-visible change: the programs are part of planning the rewrite, and FlowTime itself is untouched.
+
 ## Decisions made during implementation
 
 - (none)
 
 ## Validation
 
-**The three recordings**, 2026-12-30, in this devcontainer. Drawn with `page.py` at `8173c04a`, the lab's slow recording compared with the steady one, and opened in Chromium. The colours, the self times and the slices in which a ring opens were read from the page. The rest was seen in pictures of the six drawings and of the base page.
+**The three recordings**, 2026-12-30, in this devcontainer. Drawn with `page.py` at `4da04b92`, the lab's slow recording compared with the steady one, and opened in Chromium. The colours, the self times and the slices in which a ring opens were read from the page. The rest was seen in pictures of the six drawings and of the base page.
 
 All six drawings have the same colours, from the same steps as the base page:
 
@@ -126,15 +128,20 @@ All six drawings have the same colours, from the same steps as the base page:
 | | What it shows | Compared with the base page |
 | --- | --- | --- |
 | Flow | In the shop, three places call the slow catalogue: 535 calls from the front end, 78 from the recommendations and 11 from the checkout in the slowest slice. In both of the lab's recordings the receiver calls encryption and storage, which call the other three. | It puts each place's course in its box, where the base page has the call graph and the courses in two pictures. The base page also marks the lines to a slow place, and the places that keep no records. Flow doesn't. |
-| Matrix | The same calls without curves that cross. The catalogue's column has three red dots in the shop, one for each caller. A dot for 3 calls is as large there as one for 33. | The base page has these calls in the call graph and in a table. |
+| Matrix | The same calls without curves that cross. The catalogue's column has three red dots in the shop, one for each caller. The dots are close in size for small numbers: the one for 535 calls is about two and a half times as wide as the one for 3. | The base page has these calls in the call graph and in a table. |
 | Circle | The self time of every place as a ring. In the slow recording the bursts stand out in all six rings. In the shop the ordinary variation of the calm places takes as much room as the fault. | The base page shows the self time over the recording only as a colour, and Circle also as a height. |
-| Quiet circle | Which places had most of the extra time. In the shop one ring is open during the fault, and the cart's for one slice. In the slow recording the receiver's is open in 62 slices, storage's in 60, encryption's in 2 and that of `host.crc.testing` in 1. In the steady one all are thin lines. | The base page marks the same slices, spread over the shading of small charts. |
+| Quiet circle | Which places had most of the extra time. In the shop one ring is open during the fault, and the cart's for one slice. In the slow recording the receiver's is open in 62 slices, storage's in 60, encryption's in 2 and that of `host.crc.testing` in 1. In the steady one all are thin lines. | The base page marks the same places in the chosen slice. It shades the slices in the small charts of latency per call, but the receiver has none there, because nobody calls it. |
 | Unrolled | What Circle shows, in rows. The receiver has the strongest colour in all three bursts of the slow recording, and the heights tell them apart: at most 42, 33 and 119 ms. | From 28 ms above the baseline on, the base page's colour stays the same. |
 | Waterfall | The bursts of the slow recording at the same moment in all six rows, and the fault in the shop as one red block. | Nearly the base page's own picture, with higher rows. It adds a bar with the self time in the chosen slice, and a mark on it for the longest in the tenth of the recording up to then. |
 
-Only the base page shows the arrivals, the work in progress, and how the latency of a call divides into self time, service time, downstream calls and network.
+Only the base page shows the work in progress, and how the latency of a call divides into self time, service time, downstream calls and network. Both pages show the arrivals.
 
 The maintainer's judgment, 2026-12-30: all six drawings stay.
+
+**The code**, at `4da04b92`:
+
+- `pytest`, in ten parts at once: 334 passed and 1 skipped, with the shop's recording and a browser present. The skipped test needs the bank's calls. `ruff check .`, `ruff format --check .` and `ty check`: clean.
+- 243 bugs planted one at a time: the tests catch 238. One changes nothing that can be seen. Four are left open on purpose, see the last point of the reviewer notes.
 
 ## Deferrals
 
@@ -142,4 +149,21 @@ The maintainer's judgment, 2026-12-30: all six drawings stay.
 
 ## Reviewer notes
 
-- (none)
+What this obliges later changes to do, until step B2 replaces the pages or `rewrite/premise-check/` is deleted. Nothing runs these tests by itself; whoever changes the pages runs them.
+
+- A text that changes with the slice needs room kept for its longest form, on both pages, or the page moves.
+- Both pages use `shared.js`, and need the same element names and the same words in the legend for it.
+- The page is built with `layouts.js` and `themes.js` of the experiment page, so a change there also reaches this page.
+- A new drawing joins the list of drawings in the tests, which then hold it to the rules for colour, height, unknown, no work and pointing.
+- Many tests read the canvas through names inside `drawings.js`, because a canvas has no elements to look at. Renaming there means changing the tests.
+
+Known limits:
+
+- Above the largest extra time on the scale all colours are the same. The heights go on, but each place has its own scale, so one very long self time makes all its others low.
+- Not tried: a finger on a real phone, Firefox and Safari, and what a screen reader says.
+
+Declined:
+
+- SVG in place of the canvas. It would make the tests and the pointing simpler, but every drawing would have to be written again. Worth asking again when B2 takes a drawing over.
+- The browser's own pop-up for the colour menu, numbered file names, no least size for tiny windows, and fewer explained terms. Each saves a few lines and makes something visible worse.
+- Tests for the least height and width of a cell in Matrix, the line under a course and the speed of playing. Nobody asked for particular values.
