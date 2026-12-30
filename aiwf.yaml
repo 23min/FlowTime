@@ -6,6 +6,11 @@ status_md:
   # the hook entirely. Re-evaluate when G-039 is fixed upstream.
   auto_update: false
 
+# The closing summary of an epic (aiwfx-wrap-epic) is not an entity file.
+tree:
+  allow_paths:
+    - "work/epics/E-*/wrap.md"
+
 # Assistants whose artifacts aiwf materializes here.
 hosts: [claude-code, codex]
 

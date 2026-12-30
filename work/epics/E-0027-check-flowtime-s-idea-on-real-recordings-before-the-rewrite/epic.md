@@ -1,7 +1,7 @@
 ---
 id: E-0027
 title: Check FlowTime's idea on real recordings before the rewrite
-status: active
+status: done
 ---
 ## Goal
 
