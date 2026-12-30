@@ -20,7 +20,7 @@ acs:
       status: open
     - id: AC-4
       title: The computed wait counts the time that Linux lets each core save
-      status: open
+      status: met
       tdd_phase: done
 ---
 ## Goal
