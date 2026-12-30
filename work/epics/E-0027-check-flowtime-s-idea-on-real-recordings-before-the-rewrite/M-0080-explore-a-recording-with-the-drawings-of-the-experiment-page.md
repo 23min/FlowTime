@@ -114,6 +114,27 @@ Buttons choose the drawing. The strip below it, a play button and a click in a d
 
 ## Validation
 
+**The three recordings**, 2026-12-30, in this devcontainer. Drawn with `page.py` at `8173c04a`, the lab's slow recording compared with the steady one, and opened in Chromium. The colours, the self times and the slices in which a ring opens were read from the page. The rest was seen in pictures of the six drawings and of the base page.
+
+All six drawings have the same colours, from the same steps as the base page:
+
+- **The shop's incident**: the catalogue has the strongest colour in all 72 slices of the fault and is calm before it. The cart gets to step 4 of 10 in one slice before the fault and the currency service to step 2. The other places are calm, and the checkout is unknown throughout.
+- **`loadtest-20261226T102008Z`, slow**: three bursts. Storage has the strongest colour in 13 of the 67 slices with work, the receiver in 5 and encryption in 2. The other places don't get past step 4.
+- **`loadtest-20261227T103228Z`, steady**: calm, apart from the first step at the receiver in 2 slices.
+
+| | What it shows | Compared with the base page |
+| --- | --- | --- |
+| Flow | In the shop, three places call the slow catalogue: 535 calls from the front end, 78 from the recommendations and 11 from the checkout in the slowest slice. In both of the lab's recordings the receiver calls encryption and storage, which call the other three. | It puts each place's course in its box, where the base page has the call graph and the courses in two pictures. The base page also marks the lines to a slow place, and the places that keep no records. Flow doesn't. |
+| Matrix | The same calls without curves that cross. The catalogue's column has three red dots in the shop, one for each caller. A dot for 3 calls is as large there as one for 33. | The base page has these calls in the call graph and in a table. |
+| Circle | The self time of every place as a ring. In the slow recording the bursts stand out in all six rings. In the shop the ordinary variation of the calm places takes as much room as the fault. | The base page shows the self time over the recording only as a colour, and Circle also as a height. |
+| Quiet circle | Which places had most of the extra time. In the shop one ring is open during the fault, and the cart's for one slice. In the slow recording the receiver's is open in 62 slices, storage's in 60, encryption's in 2 and that of `host.crc.testing` in 1. In the steady one all are thin lines. | The base page marks the same slices, spread over the shading of small charts. |
+| Unrolled | What Circle shows, in rows. The receiver has the strongest colour in all three bursts of the slow recording, and the heights tell them apart: at most 42, 33 and 119 ms. | From 28 ms above the baseline on, the base page's colour stays the same. |
+| Waterfall | The bursts of the slow recording at the same moment in all six rows, and the fault in the shop as one red block. | Nearly the base page's own picture, with higher rows. It adds a bar with the self time in the chosen slice, and a mark on it for the longest in the tenth of the recording up to then. |
+
+Only the base page shows the arrivals, the work in progress, and how the latency of a call divides into self time, service time, downstream calls and network.
+
+The maintainer's judgment, 2026-12-30: all six drawings stay.
+
 ## Deferrals
 
 - (none)
