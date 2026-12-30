@@ -1,4 +1,4 @@
-"""Could a calculation reach step A3's pass mark on the recordings that the lab will make?
+"""How often would a calculation pass step A3's mark on the recordings that the lab will make?
 
 uv run ../evidence/measurements/cpu-limit/mark.py      (from rewrite/premise-check)
 
@@ -6,23 +6,25 @@ The recordings are made up: the load that the lab is asked for, a minute each at
 in slices of ten seconds, through made_up.py's imitation of Linux with the lab's CPU limit. Each service needs
 the CPU time per request of the lab's first recording. The mark is halfway from the simple guess, the wait in
 the quietest slices, to a perfect model, here the average of other made-up recordings. Slices at 90% of the
-limit or more don't count.
+limit or more don't count. Where the simple guess is no worse than a perfect model, the result is "untested".
 """
 
 import random
 import sys
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from statistics import fmean
 
 sys.path.insert(0, str(Path(__file__).parents[3] / "premise-check"))
+from judge import Judgement  # noqa: E402
 from made_up import serve  # noqa: E402
 from service import PERIOD, run_limited  # noqa: E402
 
 LIMIT, CORES, SPREAD, SECONDS = 0.2, 6, 0.5, 10
 RATES = [rate for rate in (10, 20, 40, 60, 80, 90, 100) for _ in range(6)]
 WORK = {"receiver": 0.00178, "storage": 0.0016, "encryption": 0.00132}
-RECORDINGS = 200
+RECORDINGS, LEARNED = 500, 100
 
 
 def record(work: float, seed: int) -> list[float]:
@@ -49,7 +51,7 @@ def formula(work: float) -> list[float]:
     return waits
 
 
-def reached(work: float) -> str:
+def judged(work: float) -> str:
     counted = [i for i, rate in enumerate(RATES) if rate * work < 0.9 * LIMIT]
 
     def error(one: list[float], other: list[float]) -> float:
@@ -57,19 +59,22 @@ def reached(work: float) -> str:
 
     with ProcessPoolExecutor() as pool:
         made = list(pool.map(record, [work] * RECORDINGS, range(RECORDINGS)))
-    learned, judged = made[: RECORDINGS // 2], made[RECORDINGS // 2 :]
+    learned, recordings = made[:LEARNED], made[LEARNED:]
     simulated = [fmean(slices) for slices in zip(*learned, strict=True)]
     perfect = fmean(error(recording, simulated) for recording in learned)
-    shares = []
-    for answer in simulated, formula(work):
-        passes = 0
-        for recording in judged:
-            guess = fmean(recording[i] for i, rate in enumerate(RATES) if rate == min(RATES))
-            passes += error(recording, answer) <= (error(recording, [guess] * len(RATES)) + perfect) / 2
-        shares.append(f"{passes / len(judged):4.0%}")
-    return f"the simulation {shares[0]}, the formula {shares[1]}"
+    lines = []
+    for name, answer in ("simulation", simulated), ("formula", formula(work)):
+        results: Counter[str] = Counter()
+        for recording in recordings:
+            quiet = fmean(recording[i] for i, rate in enumerate(RATES) if rate == min(RATES))
+            guess = error(recording, [quiet] * len(RATES))
+            results[Judgement(guess, error(recording, answer), perfect, [], 0).result] += 1
+        lines.append(
+            f"  {name:10} " + ", ".join(f"{r} {n / len(recordings):.0%}" for r, n in sorted(results.items()))
+        )
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
     for name, work in WORK.items():
-        print(f"{name:10} reaches the mark: {reached(work)}", flush=True)
+        print(f"{name}\n{judged(work)}", flush=True)
