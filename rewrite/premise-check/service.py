@@ -7,6 +7,9 @@ is measured; without a measurement it is cpu / cores, one server at the share's 
 time at a service is its own time plus its wait, plus the time of each synchronous call it makes,
 one after another (rule 8). Each step has constant arrivals.
 
+Linux enforces such a limit with an allowance of CPU time for every tenth of a second, and one slow server
+overstates the wait that gives. `run_limited` computes the wait from the allowance.
+
 The wait has two parts (rule 6): the random queue below capacity, from a standard formula at the
 step's utilization, and the fluid backlog, which grows when arrivals exceed capacity and is carried
 from step to step. At or above capacity the standard formulas don't apply, and only the backlog
@@ -126,7 +129,9 @@ class Stretch:
     waiting: float  # seconds of waiting, everyone's added up
     finished: float
     left: float
-    state: list[float]  # state[k]: the chance that k pieces are inside when the stretch ends
+    # state[k]: the chance that k pieces are inside when the stretch ends, or that a service under a CPU limit
+    # is k parts of work behind (run_limited).
+    state: list[float]
 
 
 def run_queue(
@@ -249,7 +254,8 @@ def work_of_one(spread: float) -> list[float]:
     if spread < 0.01:  # far less than a part, so it counts as none
         return [*[0.0] * PARTS, 1.0]
     shape, steps = 1 / spread**2, 1000
-    # In equal steps of log(work / average), between the ends beyond which a chance is negligible.
+    # In equal steps of log(work / average), between the ends beyond which a chance is negligible: 21 is
+    # -log(NEGLIGIBLE), and 6.5 is the root of twice that.
     low, high = -1 - 21 * spread**2, 6.5 * spread
     chances = [0.0]
     for step in range(steps):
@@ -295,7 +301,12 @@ def run_limited(
 
     While the service is so far behind that it is never idle, two periods are like one that is twice as long.
     A long queue then takes a few steps instead of one for every period.
+
+    A limit of all the cores or more never stops the service: nothing is left over, and the only wait is for a
+    core. The cores then have to be able to do all the work that arrives.
     """
+    if min(arrival_rate * work, limit) >= cores:
+        raise ValueError(f"{arrival_rate * work:g} cores of work arrive, and there are {cores} cores")
     # The wait for a core. The limit lets no more work through than this.
     core = mean_wait_fcfs(min(arrival_rate, limit / work), work, cores, 1, spread**2)
     waiting = arrival_rate * periods * PERIOD * core
@@ -307,7 +318,8 @@ def run_limited(
         requests = poisson(expected)
         # The chance that n requests have come by a moment picked at random in the period.
         by_now = [(1 - c) / expected for c in accumulate(requests)] if expected else [1.0]
-        # An allowance of 8.3 parts is 8 parts, and 9 three times out of ten. Index 0 is the 9.
+        # An allowance of 8.3 parts is 8 parts, and 9 three times out of ten. It counts as 9 here, with one
+        # more part of work the other seven times.
         whole = math.floor(limit * PERIOD / work * PARTS)
         extra = limit * PERIOD / work * PARTS - whole
         allowance = whole + 1

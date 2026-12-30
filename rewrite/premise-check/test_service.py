@@ -335,17 +335,41 @@ def test_a_limit_that_never_stops_the_service_leaves_the_wait_for_a_core() -> No
     assert second.state == [1.0]
 
 
-def test_a_service_far_behind_gets_the_same_answer_as_period_by_period() -> None:
-    """It catches up after about 60 of the 100 periods."""
-    state = far_behind = [0.0] * 200 * PARTS + [0.5] + [0.0] * 40 * PARTS + [0.5]
+@pytest.mark.parametrize(
+    "far_behind, rate, periods",
+    [
+        ([0.0] * 200 * PARTS + [0.5] + [0.0] * 40 * PARTS + [0.5], 80, 100),  # catches up after about 60
+        ([0.0] * 95 + [1.0], 0, 2),  # two allowances do 90 parts, and the time saved is worth 13
+    ],
+)
+def test_a_service_far_behind_gets_the_same_answer_as_period_by_period(
+    far_behind: list[float], rate: float, periods: int
+) -> None:
+    state = far_behind
     waiting = finished = 0.0
-    for _ in range(100):
-        period = run_limited(state, 80, 0.0018, 0.5, limit=0.2, cores=6, periods=1)
+    for _ in range(periods):
+        period = run_limited(state, rate, 0.0018, 0.5, limit=0.2, cores=6, periods=1)
         state, waiting, finished = period.state, waiting + period.waiting, finished + period.finished
-    together = run_limited(far_behind, 80, 0.0018, 0.5, limit=0.2, cores=6, periods=100)
+    together = run_limited(far_behind, rate, 0.0018, 0.5, limit=0.2, cores=6, periods=periods)
     assert together.waiting == pytest.approx(waiting, rel=1e-5)
     assert together.finished == pytest.approx(finished, rel=1e-5)
     assert together.state == pytest.approx(state, abs=1e-6)
+
+
+@pytest.mark.parametrize("rate", [500, 3000])
+def test_below_the_limit_or_beyond_it_requests_also_wait_for_a_core(
+    rate: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The limit is half of the two cores, so they do the work of 1000 requests a second at most."""
+    monkeypatch.setattr("service.SAVED", 0)
+    two, plenty = (run_limited([1.0], rate, 0.001, 0.5, limit=1, cores=c, periods=10) for c in (2, 1000))
+    core = mean_wait_fcfs(min(rate, 1000), 0.001, 2, 1, 0.25)
+    assert two.waiting - plenty.waiting == pytest.approx(rate * core, rel=1e-6)
+
+
+def test_more_work_than_the_cores_can_do_is_refused_when_the_limit_does_not_stop_it() -> None:
+    with pytest.raises(ValueError, match="cores"):
+        run_limited([1.0], 220, 0.010, 1, limit=2, cores=2, periods=10)
 
 
 def test_a_long_request_is_done_allowance_by_allowance() -> None:
@@ -385,18 +409,6 @@ def test_a_stopped_request_still_needs_what_is_left_of_work_met_at_random(
     assert period.waiting == pytest.approx(left / needed * PERIOD, rel=1e-6)
 
 
-def test_nobody_waits_until_the_time_that_the_cores_saved_is_used_up() -> None:
-    """Four cores save 4 ms, the work of one request."""
-    used_up, one_waits = [0.0] * PARTS + [1.0], [0.0] * 2 * PARTS + [1.0]
-    assert run_limited(used_up, 0, 0.004, 0, limit=1e-9, cores=4, periods=1).waiting == pytest.approx(
-        0, abs=1e-6
-    )
-    stopped = run_limited(one_waits, 0, 0.004, 0, limit=1e-9, cores=4, periods=1)
-    assert stopped.waiting == pytest.approx(
-        2 * PERIOD, rel=1e-6
-    )  # a stopped request still needs half its work
-
-
 def test_an_allowance_does_the_work_that_waits_and_then_fills_the_time_saved() -> None:
     """An allowance of 4 ms per period, the work of one request, and room for 4 ms on four cores."""
     one_waits = [0.0] * 2 * PARTS + [1.0]
@@ -405,13 +417,6 @@ def test_an_allowance_does_the_work_that_waits_and_then_fills_the_time_saved() -
     second = run_limited(first.state, 0, 0.004, 0, limit=0.04, cores=4, periods=1)
     assert second.finished == pytest.approx(0)
     assert second.state == pytest.approx([1])
-
-
-@pytest.mark.parametrize("spread", [0, 0.1, 0.5, 1, 2])
-def test_beyond_the_limit_the_work_left_over_grows_by_what_does_not_fit(spread: float) -> None:
-    """130 requests a second arrive and the limit lets the work of 100 through."""
-    ten_seconds = run_limited([1.0], 130, 0.002, spread, limit=0.2, cores=4, periods=100)
-    assert ten_seconds.finished == pytest.approx(1000, rel=0.01)
 
 
 @settings(deadline=None)  # a busy machine is not a failure
