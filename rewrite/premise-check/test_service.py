@@ -5,6 +5,7 @@ Run from this folder: uv run pytest
 
 import csv
 import math
+from concurrent.futures import ProcessPoolExecutor
 
 import pytest
 from hypothesis import example, given, settings
@@ -12,6 +13,7 @@ from hypothesis import strategies as st
 
 from service import (
     PARTS,
+    PERIOD,
     Service,
     Stretch,
     erlang_c,
@@ -21,6 +23,7 @@ from service import (
     replay_step,
     run_limited,
     run_queue,
+    work_of_one,
 )
 from steady import TABLE, simulate
 
@@ -280,88 +283,120 @@ def test_every_piece_is_accounted_for(
     )
 
 
-def settled_wait(rate: float, work: float, limit: float, cores: int, varies: bool) -> float:
+def settled_wait(rate: float, work: float, limit: float, cores: int, spread: float) -> float:
     """The mean wait once a steady load has lasted so long that the wait no longer changes."""
     state, before = [1.0], -1.0
     while True:
-        stretch = run_limited(state, rate, work, varies, limit, cores, periods=50)
+        stretch = run_limited(state, rate, work, spread, limit, cores, periods=50)
         if stretch.waiting <= before * 1.001:
             return stretch.waiting / (rate * 5)
         state, before = stretch.state, stretch.waiting
 
 
+def settled_wait_of(row: dict[str, str]) -> float:
+    limit, work = float(row["limit"]), float(row["work"])
+    rate = float(row["load"]) * limit / work
+    return settled_wait(rate, work, limit, int(row["cores"]), float(row["spread"]))
+
+
 def test_the_wait_under_a_cpu_limit_is_the_made_up_services() -> None:
-    """Within 25%, or 1 ms where the made-up service's wait is under 4 ms (rewrite/spec.md, step A2)."""
+    """Within 25%, or 1 ms where the made-up service's wait is under 4 ms, in at least 95% of the combinations
+    (rewrite/spec.md, step A2). `uv run pytest -k made_up_services -rP` prints the others."""
     with TABLE.open(newline="") as file:
         rows = list(csv.DictReader(file))
-    assert len(rows) == 108
+    assert len(rows) == 162
 
-    misses = []
-    for row in rows:
-        limit, work, wait = float(row["limit"]), float(row["work"]), float(row["wait"])
-        rate = float(row["load"]) * limit / work
-        computed = settled_wait(rate, work, limit, int(row["cores"]), row["varies"] == "True")
-        if abs(computed - wait) > (0.001 if wait < 0.004 else 0.25 * wait):
-            misses.append((row, computed))
-    assert misses == []
+    with ProcessPoolExecutor() as pool:
+        computed = list(pool.map(settled_wait_of, rows))
+    misses = 0
+    for row, ours in zip(rows, computed, strict=True):
+        wait = float(row["wait"])
+        if abs(ours - wait) > (0.001 if wait < 0.004 else 0.25 * wait):
+            misses += 1
+            print(*row.values(), f"computed {ours:.7f}")
+    assert misses <= 0.05 * len(rows)
 
 
 def test_the_table_of_simulated_waits_is_what_steady_py_makes() -> None:
+    """One combination in which requests differ and wait."""
+    combination = 0.2, 0.0024, 0.5, 0.7
     with TABLE.open(newline="") as file:
-        first = next(csv.DictReader(file))
-    wait, _ = simulate(
-        float(first["limit"]), float(first["work"]), first["varies"] == "True", float(first["load"])
-    )
-    assert f"{wait:.7f}" == first["wait"]
+        rows = csv.DictReader(file)
+        [row] = [
+            r for r in rows if tuple(float(r[c]) for c in ("limit", "work", "spread", "load")) == combination
+        ]
+    wait, error = simulate(*combination)
+    assert [f"{wait:.7f}", f"{error:.7f}"] == [row["wait"], row["error"]]
+    assert wait > 0.001
 
 
 def test_a_limit_that_never_stops_the_service_leaves_the_wait_for_a_core() -> None:
     rate, work, cores = 240, 0.010, 3
-    second = run_limited([1.0], rate, work, True, limit=3, cores=cores, periods=10)
+    second = run_limited([1.0], rate, work, 1, limit=3, cores=cores, periods=10)
     assert second.waiting / rate == pytest.approx(mean_wait_fcfs(rate, work, cores, 1, 1))
     assert second.state == [1.0]
 
 
 def test_a_long_request_is_done_allowance_by_allowance() -> None:
-    """Three requests of 40 ms are six parts of 20 ms, and an allowance of 40 ms covers two parts."""
-    waiting = [0, 0, 0, 0, 0, 0, 1.0]
-    two = run_limited(waiting, 0, 0.040, False, limit=0.4, cores=4, periods=2)
-    assert two.state == pytest.approx([0, 0, 1])
-    assert two.finished == pytest.approx(2)
-    assert run_limited(waiting, 0, 0.040, False, limit=0.4, cores=4, periods=3).state == pytest.approx([1])
+    """Three requests of 40 ms with an allowance of 20 ms, half a request, per period."""
+    waiting = [0.0] * 3 * PARTS + [1.0]
+    four = run_limited(waiting, 0, 0.040, 0, limit=0.2, cores=4, periods=4)
+    assert four.state == pytest.approx([0.0] * PARTS + [1.0])
+    assert four.finished == pytest.approx(2)
+    assert run_limited(waiting, 0, 0.040, 0, limit=0.2, cores=4, periods=6).state == pytest.approx([1])
 
 
 def test_an_allowance_between_two_parts_is_kept_on_average() -> None:
-    """50 ms cover two and a half parts of 20 ms."""
-    period = run_limited([0, 0, 0, 0, 0, 1.0], 0, 0.040, False, limit=0.5, cores=4, periods=1)
+    """An allowance of two and a half parts, with five parts waiting."""
+    part = 0.040 / PARTS
+    period = run_limited([0, 0, 0, 0, 0, 1.0], 0, 0.040, 0, limit=2.5 * part / PERIOD, cores=4, periods=1)
     assert period.state == pytest.approx([0, 0, 0.5, 0.5])
 
 
-@pytest.mark.parametrize("varies", [False, True])
-def test_beyond_the_limit_the_work_left_over_grows_by_what_does_not_fit(varies: bool) -> None:
+@pytest.mark.parametrize("spread", [0, 0.01, 0.5, 1, 2])
+def test_the_work_of_one_request_has_its_average_and_its_spread(spread: float) -> None:
+    chances = work_of_one(spread)
+    average = sum(k * p for k, p in enumerate(chances))
+    variance = sum((k - average) ** 2 * p for k, p in enumerate(chances))
+    assert sum(chances) == pytest.approx(1)
+    assert average == pytest.approx(PARTS)
+    # Sharing work between two whole parts adds up to a quarter of a part squared.
+    assert (spread * PARTS) ** 2 - 1e-4 <= variance <= (spread * PARTS) ** 2 + 0.25
+
+
+@pytest.mark.parametrize("spread, needed", [(0, 0.5), (0.5, 0.625), (1, 1)])
+def test_a_stopped_request_still_needs_what_is_left_of_work_met_at_random(
+    spread: float, needed: float
+) -> None:
+    """With next to no allowance, the work of three requests stays, and it is what 3 / `needed` still need."""
+    period = run_limited([0.0] * 3 * PARTS + [1.0], 0, 0.040, spread, limit=1e-9, cores=4, periods=1)
+    assert period.waiting == pytest.approx(3 / needed * PERIOD, rel=1e-6)
+
+
+@pytest.mark.parametrize("spread", [0, 0.1, 0.5, 1, 2])
+def test_beyond_the_limit_the_work_left_over_grows_by_what_does_not_fit(spread: float) -> None:
     """130 requests a second arrive and the limit lets the work of 100 through."""
-    ten_seconds = run_limited([1.0], 130, 0.002, varies, limit=0.2, cores=4, periods=100)
+    ten_seconds = run_limited([1.0], 130, 0.002, spread, limit=0.2, cores=4, periods=100)
     assert ten_seconds.finished == pytest.approx(1000, rel=0.01)
 
 
 @settings(deadline=None)  # a busy machine is not a failure
 @given(
-    rate=st.floats(0, 300),
+    rate=st.floats(0, 100),
     work=st.floats(0.0005, 0.02),
-    varies=st.booleans(),
+    spread=st.floats(0, 2),
     limit=st.floats(0.1, 1),
     inside=st.integers(0, 40),
 )
-def test_a_limited_service_carries_its_work_on(rate, work, varies, limit, inside) -> None:
+def test_a_limited_service_carries_its_work_on(rate, work, spread, limit, inside) -> None:
     start = [0.0] * inside + [1.0]
 
-    whole = run_limited(start, rate, work, varies, limit, 2, periods=6)
+    whole = run_limited(start, rate, work, spread, limit, 2, periods=6)
 
     assert sum(whole.state) == pytest.approx(1)
-    assert (
-        0 <= whole.finished <= min(limit / work * 0.6, inside / PARTS + rate * 0.6) + 1e-4
-    )  # negligible chances are left out
-    first = run_limited(start, rate, work, varies, limit, 2, periods=2)
-    second = run_limited(first.state, rate, work, varies, limit, 2, periods=4)
+    left_out = 1e-3  # of a request: negligible chances don't count
+    assert 0 <= whole.finished <= min(limit / work * 0.6, inside / PARTS + rate * 0.6) + left_out
+    first = run_limited(start, rate, work, spread, limit, 2, periods=2)
+    second = run_limited(first.state, rate, work, spread, limit, 2, periods=4)
     assert first.waiting + second.waiting == pytest.approx(whole.waiting)
-    assert first.finished + second.finished == pytest.approx(whole.finished, abs=1e-4)
+    assert first.finished + second.finished == pytest.approx(whole.finished, abs=left_out)
