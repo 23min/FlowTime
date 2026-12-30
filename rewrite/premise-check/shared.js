@@ -69,11 +69,14 @@ function keepHeight() {
     say(el(document.getElementById("finding").parentNode, "p", { class: "unseen", "aria-hidden": true }), parts);
 }
 
-/** Keeps the time of the slice as wide as the widest one: the 9th of a month is shorter than the 10th. */
+/** Keeps the time of the slice as wide as the widest one: the 9th of a month is shorter than the 10th. Only the date
+    makes a difference, so one slice of each day is enough. */
 function keepClock() {
   const now = document.getElementById("now");
-  const wide = Array.from(new Set(facts.starts.map((_, i) => form(clock(i)))), text => {
-    now.textContent = text;
+  const day = Math.max(1, Math.floor(86400 / facts.seconds));
+  const slices = [...facts.starts.keys()].filter(i => i % day === 0 || i === last);
+  const wide = slices.map(i => {
+    now.textContent = form(clock(i));
     return now.getBoundingClientRect().width;
   });
   now.style.minWidth = `${highest(wide)}px`;

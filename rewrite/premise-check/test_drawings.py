@@ -2058,6 +2058,26 @@ def test_nothing_moves_or_changes_its_size_while_the_slice_changes(
         assert len(set(starts)) == 1, "a name doesn't move when it gets a mark"
 
 
+def test_the_time_is_as_wide_in_every_slice_of_a_recording_of_weeks(show, tmp_path: Path) -> None:
+    day = 86400
+    visits = [Visit("desk", at * day, None, at * day + 5, "finished", on_calls=0) for at in range(8, 32)]
+    save(Recording(visits, [], 8 * day, 32 * day), day, tmp_path / "weeks")
+    texts, wide = show(tmp_path / "weeks").evaluate(
+        """() => {
+          const now = document.getElementById("now"), texts = [], wide = new Set();
+          for (let i = 0; i <= last; i++) {
+            slider.value = i;
+            move();
+            texts.push(now.textContent.split(",")[0]);
+            wide.add(now.getBoundingClientRect().width);
+          }
+          return [texts, [...wide]];
+        }"""
+    )
+    assert (texts[0], texts[1], texts[-1]) == ("9 Jan", "10 Jan", "1 Feb"), "the longest are in between"
+    assert len(wide) == 1
+
+
 def test_an_address_that_asks_for_something_unknown_opens_the_page_as_usual(show) -> None:
     view = show(meals(*[NORMAL] * 10, (1, 2, 13)))
     view.goto(view.url.replace(".html", "-drawings.html#slice=soon&layout=constructor&colours=constructor"))
