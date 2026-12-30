@@ -40,7 +40,7 @@ Compute the wait under a CPU limit correctly. A small made-up service, whose arr
 
 ### AC-1 — The made-up service hands out CPU time the way Linux does
 
-A simulation takes the arrivals, the CPU work of each request, the limit and the number of cores, and gives each request's visit. **Pass criterion**: a request of 50 ms arriving alone at the start of a period, with an allowance of 20 ms per 100 ms, is done after 210 ms; requests running at the same time on several cores use up the allowance together; without a limit, the mean wait agrees with the formula for several servers that `service.py` already has. **Edge cases**: a request that arrives while the service is stopped waits for the next period; an allowance that isn't used is not saved up. **Code references**: `rewrite/premise-check/made_up.py`; `rewrite/premise-check/test_made_up.py`.
+A simulation takes the arrivals, the CPU work of each request, the limit and the number of cores, and gives each request's visit. **Pass criterion**: a request of 50 ms arriving alone at the start of a period, with an allowance of 20 ms per 100 ms, is done after 210 ms; requests running at the same time on several cores use up the allowance together; without a limit, the mean wait agrees with the formula for several servers that `service.py` already has. **Edge cases**: a request that arrives while the service is stopped waits for the next period; an allowance that isn't used is not saved up, beyond the 1 ms per core of M-0076/AC-4. **Code references**: `rewrite/premise-check/made_up.py`; `rewrite/premise-check/test_made_up.py`.
 
 ### AC-2 — The computed wait matches at steady load
 
@@ -70,7 +70,7 @@ Linux gives each core its share of the allowance in pieces, and a core that fall
 
 ## Design notes
 
-- The kernel hands the allowance to each core in pieces of 5 ms. The simulation leaves this out; the lab's replay shows whether it matters.
+- The simulation includes how the kernel hands the allowance to each core, because it changes the wait. For work like the receiver's at 80, 90 and 100 requests a second, one shared allowance made the simulated waits about 1.5 times those under the kernel's rules (2026-12-30).
 - The spread of the work is measured, not chosen. In the lab's recording `loadtest-20261227T205853Z`, at 10 and 20 requests a second, a request's own time in the receiver, storage and encryption has a spread of 0.36 to 0.55 of its average. That time stands in for the CPU work, which isn't recorded per request.
 - **What a stopped request still needs is taken from a standard rule**, the mean residual life of renewal theory: half its work if work is constant, more the more it differs. The rule isn't exact here, because requests that arrive while the service is stopped still need all their work. Three finer ways to count it were outside the bounds in 5, 9 and 11 of 108 combinations, against 2 (2026-12-26). Trying more until all fit would fit the formula to the simulation, which the constraints rule out.
 - One slow server, the formula this one replaces, is outside the bounds in 122 of the 162 combinations (2026-12-30).
