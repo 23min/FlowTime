@@ -25,7 +25,7 @@ acs:
       tdd_phase: done
     - id: AC-5
       title: The three recordings are looked at and the drawings are judged
-      status: open
+      status: met
       tdd_phase: done
 ---
 ## Goal
