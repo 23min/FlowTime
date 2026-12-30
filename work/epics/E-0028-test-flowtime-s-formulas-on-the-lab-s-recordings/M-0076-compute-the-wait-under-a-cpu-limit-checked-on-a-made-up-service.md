@@ -13,7 +13,7 @@ acs:
       tdd_phase: done
     - id: AC-2
       title: The computed wait matches at steady load
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-3
       title: The computed wait follows a load that passes the limit and falls again
