@@ -2,7 +2,7 @@
 id: M-0076
 title: Compute the wait under a CPU limit, checked on a made-up service
 status: in_progress
-parent: E-0027
+parent: E-0028
 depends_on:
     - M-0075
 tdd: required
