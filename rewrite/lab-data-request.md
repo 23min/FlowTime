@@ -12,4 +12,4 @@ FlowTime does the rest: it translates the files into its own tables (`input-tabl
 
 **Wanted next:** the rising load recorded twice more, for the test of FlowTime's formulas: 10, 20, 40, 60, 80, 90 and 100 requests a second, a minute each, at random moments, with the same setup and on a quiet machine both times. The lab says which one is the second, and that one stays unopened until FlowTime has calculated its waiting times.
 
-**One question before that:** can the lab also record when each request reaches the system? A service's own record starts when it starts on a request, so the wait before the receiver is in no file. The cluster's router sees each request arrive; its averages, read every 30 seconds, are too coarse. If this isn't something the lab would normally record, FlowTime does without it, and the receiver doesn't count in the test.
+**With it:** the access log of the cluster's router, which the lab will add to its recordings. It says when each request arrives. A service's own record starts when it starts on a request, so the wait before the receiver is in no other file.
