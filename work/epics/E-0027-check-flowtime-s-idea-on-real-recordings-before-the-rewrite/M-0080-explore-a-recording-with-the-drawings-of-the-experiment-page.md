@@ -26,7 +26,7 @@ acs:
     - id: AC-5
       title: The three recordings are looked at and the drawings are judged
       status: open
-      tdd_phase: red
+      tdd_phase: green
 ---
 ## Goal
 
