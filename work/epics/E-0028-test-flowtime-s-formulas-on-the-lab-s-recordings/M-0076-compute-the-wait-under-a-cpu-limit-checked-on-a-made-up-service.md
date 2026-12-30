@@ -14,7 +14,7 @@ acs:
     - id: AC-2
       title: The computed wait matches at steady load
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-3
       title: The computed wait follows a load that passes the limit and falls again
       status: open
