@@ -211,15 +211,25 @@ def poisson(mean: float) -> list[float]:
     return [math.exp(n * math.log(mean) - mean - math.lgamma(n + 1)) for n in range(most)]
 
 
+def first_likely(chances: list[float]) -> int:
+    """The lowest number whose chance isn't negligible."""
+    return next((k for k, chance in enumerate(chances) if chance >= NEGLIGIBLE), 0)
+
+
+def average(chances: list[float]) -> float:
+    return sum(k * chance for k, chance in enumerate(chances))
+
+
 def total(one: list[float], other: list[float]) -> list[float]:
     """The chances of the sum of two counts, from the chances of each."""
-    short, long = sorted((one, other), key=len)
+    least = first_likely(one), first_likely(other)
+    short, long = sorted((one[least[0] :], other[least[1] :]), key=len)
     flipped, zeros = short[::-1], [0.0] * (len(short) - 1)
     padded = [*zeros, *long, *zeros]
     chances = [math.sumprod(flipped, padded[i : i + len(short)]) for i in range(len(zeros) + len(long))]
     while len(chances) > 1 and chances[-1] < NEGLIGIBLE:
         chances.pop()
-    return chances
+    return [0.0] * sum(least) + chances
 
 
 def total_work(requests: list[float], one: list[float]) -> list[float]:
@@ -282,6 +292,9 @@ def run_limited(
     How many requests wait follows from the work and from what a stopped request still needs. That is taken
     to be what is left on average of work that is met at a random moment: half of it if work is constant, and
     more the more it differs, because long work is met more often (the mean residual life of renewal theory).
+
+    While the service is so far behind that it is never idle, two periods are like one that is twice as long.
+    A long queue then takes a few steps instead of one for every period.
     """
     # The wait for a core. The limit lets no more work through than this.
     core = mean_wait_fcfs(min(arrival_rate, limit / work), work, cores, 1, spread**2)
@@ -299,12 +312,25 @@ def run_limited(
         extra = limit * PERIOD / work * PARTS - whole
         allowance = whole + 1
         during = total([extra, 1 - extra], total_work(by_now, one))
-        by_the_end = total([extra, 1 - extra], total_work(requests, one))
+        by_the_end = [total([extra, 1 - extra], total_work(requests, one))]  # of 1, 2, 4, ... periods
+        growth = average(by_the_end[0]) - allowance  # how much further behind it gets in a period
         needed = PARTS * (1 + spread**2) / 2  # by a stopped request
-        for _ in range(periods):
-            waiting += PERIOD / needed * beyond(allowance + saved, total(during, state))
-            left = total(by_the_end, state)
-            state = [sum(left[: allowance + 1]), *left[allowance + 1 :]]
+        to_do = periods
+        while to_do:
+            behind, step = first_likely(state), 0
+            while 2 ** (step + 1) <= to_do and 2 ** (step + 1) * allowance + saved <= behind:
+                step += 1
+            while step >= len(by_the_end):
+                by_the_end.append(total(by_the_end[-1], by_the_end[-1]))
+            together = 2**step
+            if together == 1:
+                stopped = beyond(allowance + saved, total(during, state))
+            else:
+                stopped = average(state) + average(during) - allowance - saved + growth * (together - 1) / 2
+            waiting += together * PERIOD / needed * stopped
+            left = total(by_the_end[step], state)
+            state = [sum(left[: together * allowance + 1]), *left[together * allowance + 1 :]]
+            to_do -= together
             everything = sum(state)
             state = [p / everything for p in state]
     left_over = beyond(saved, state) - before

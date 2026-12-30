@@ -339,6 +339,19 @@ def test_a_limit_that_never_stops_the_service_leaves_the_wait_for_a_core() -> No
     assert second.state == [1.0]
 
 
+def test_a_service_far_behind_gets_the_same_answer_as_period_by_period() -> None:
+    """It catches up after about 60 of the 100 periods."""
+    state = far_behind = [0.0] * 200 * PARTS + [0.5] + [0.0] * 40 * PARTS + [0.5]
+    waiting = finished = 0.0
+    for _ in range(100):
+        period = run_limited(state, 80, 0.0018, 0.5, limit=0.2, cores=6, periods=1)
+        state, waiting, finished = period.state, waiting + period.waiting, finished + period.finished
+    together = run_limited(far_behind, 80, 0.0018, 0.5, limit=0.2, cores=6, periods=100)
+    assert together.waiting == pytest.approx(waiting, rel=1e-5)
+    assert together.finished == pytest.approx(finished, rel=1e-5)
+    assert together.state == pytest.approx(state, abs=1e-6)
+
+
 def test_a_long_request_is_done_allowance_by_allowance() -> None:
     """Three requests of 40 ms with an allowance of 20 ms, half a request, per period."""
     waiting = [0.0] * 3 * PARTS + [1.0]
