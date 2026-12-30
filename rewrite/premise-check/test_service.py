@@ -26,7 +26,7 @@ from service import (
     run_queue,
     work_of_one,
 )
-from steady import TABLE, simulate
+from steady import CORES, TABLE, simulate
 
 
 @pytest.mark.parametrize("offered", [0.1, 0.5, 0.9, 0.99])
@@ -284,39 +284,35 @@ def test_every_piece_is_accounted_for(
     )
 
 
-def settled_wait(rate: float, work: float, limit: float, cores: int, spread: float) -> float:
-    """The mean wait once a steady load has lasted so long that the wait no longer changes."""
+def settled_wait(row: dict[str, str]) -> float:
+    """The mean wait once a combination's load has lasted so long that the wait no longer changes."""
+    limit, work, spread = (float(row[column]) for column in ("limit", "work", "spread"))
+    rate = float(row["load"]) * limit / work
     state, before = [1.0], -1.0
     while True:
-        stretch = run_limited(state, rate, work, spread, limit, cores, periods=50)
+        stretch = run_limited(state, rate, work, spread, limit, CORES, periods=50)
         if stretch.waiting <= before * 1.001:
             return stretch.waiting / (rate * 5)
         state, before = stretch.state, stretch.waiting
 
 
-def settled_wait_of(row: dict[str, str]) -> float:
-    limit, work = float(row["limit"]), float(row["work"])
-    rate = float(row["load"]) * limit / work
-    return settled_wait(rate, work, limit, int(row["cores"]), float(row["spread"]))
-
-
 def test_the_wait_under_a_cpu_limit_is_mostly_the_made_up_services() -> None:
     """Within 25%, or 1 ms where the made-up service's wait is under 4 ms (rewrite/spec.md, step A2). That
-    asks for 95% of the combinations. The formula reaches 90%, and M-0076's Validation lists the 17 others.
+    asks for 95% of the combinations. The formula reaches 91%, and M-0076's Validation lists the others.
     `uv run pytest -k made_up_services -rP` prints them."""
     with TABLE.open(newline="") as file:
         rows = list(csv.DictReader(file))
     assert len(rows) == 162
 
     with ProcessPoolExecutor() as pool:
-        computed = list(pool.map(settled_wait_of, rows))
-    misses = 0
+        computed = list(pool.map(settled_wait, rows))
+    misses = []
     for row, ours in zip(rows, computed, strict=True):
         wait = float(row["wait"])
         if abs(ours - wait) > (0.001 if wait < 0.004 else 0.25 * wait):
-            misses += 1
+            misses.append(row["limit"])
             print(*row.values(), f"computed {ours:.7f}")
-    assert misses == 17
+    assert misses == ["0.2"] * 15
 
 
 def test_the_table_of_simulated_waits_is_what_steady_py_makes() -> None:

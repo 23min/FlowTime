@@ -94,6 +94,53 @@ def test_a_core_that_has_used_its_time_runs_on_until_the_next_tick() -> None:
     assert serve([0.0005], [0.0210], limit=0.2, cores=1) == pytest.approx([0.1005])
 
 
+def test_a_core_gives_back_its_time_before_it_takes_over_a_request() -> None:
+    """An allowance of 8 ms: one core takes 5 of it and the other 3. The first is done with its request at
+    2.5 ms, gives back 1.5 and takes over the longer of the other's two, which needs 1.4 more. At 3 ms the
+    other core has used up its own, and that 1.5 is enough for the 0.7 that its request still needs."""
+    ended = serve([0, 0, 0], [0.0025, 0.00245, 0.00265], limit=0.08, cores=2)
+    assert ended == pytest.approx([0.0025, 0.0037, 0.0039])
+
+
+def test_a_new_period_comes_before_a_tick_at_the_same_moment() -> None:
+    """27 ms of work arrives 94.5 ms into a period. The first 5 ms last until the tick that falls on the new
+    period, so the rest comes from the new allowance of 20 ms. 1.5 ms are left for the period after that."""
+    for period in range(200):
+        [ended] = serve([period * PERIOD + 0.0945], [0.027], limit=0.2, cores=2)
+        assert ended == pytest.approx((period + 2) * PERIOD + 0.0015)
+
+
+def test_a_request_that_starts_on_a_stopped_core_waits_while_another_goes_on() -> None:
+    """An allowance of 8 ms: one core takes 5 of it and the other 3. That one stops at 3 ms, and the third
+    request starts there because the first core is running. The first core is done at 4.5 ms and takes nothing
+    over from a stopped one. The other two need 1 ms each and share their core in the next period."""
+    ended = serve([0, 0, 0.0035], [0.0045, 0.004, 0.001], limit=0.08, cores=2)
+    assert ended == pytest.approx([0.0045, 0.102, 0.102])
+
+
+def test_a_core_that_has_used_more_than_its_own_when_it_is_done_takes_nothing_over() -> None:
+    """The same allowance, from 0.5 ms on, and two requests on each core. The core with 3 ms is done with both
+    at 3.7 ms, has used 0.2 ms too much and stops. The other one goes on with its own two and is done first
+    with the one that needs 2 ms."""
+    ended = serve([0.0005] * 4, [0.002, 0.001, 0.0022, 0.0025], limit=0.08, cores=2)
+    assert ended == pytest.approx([0.0045, 0.0025, 0.0037, 0.005])
+
+
+def test_a_request_that_starts_on_a_running_core_has_its_use_counted() -> None:
+    """The one core uses its allowance of 2 ms from 0.5 ms on. At 2.7 ms, when the second request starts, that
+    is used up, so the core stops then and not at the tick at 3 ms. The first request still needs 0.5 ms and
+    the second 1 ms, and they share the core from the next period on."""
+    ended = serve([0.0005, 0.0027], [0.0027, 0.001], limit=0.02, cores=1)
+    assert ended == pytest.approx([0.101, 0.1015])
+
+
+def test_a_core_gives_nothing_back_while_it_still_has_a_request() -> None:
+    """Two requests on each core. The one with 5 ms is done with its first at 1 ms and goes on with the other,
+    so the core that took 3 ms has to stop at 3 ms, with 1 ms of its second request to go."""
+    ended = serve([0, 0, 0, 0], [0.0005, 0.001, 0.003, 0.003], limit=0.08, cores=2)
+    assert ended == pytest.approx([0.001, 0.002, 0.101, 0.0035])
+
+
 def test_what_a_core_gives_back_is_there_for_the_others() -> None:
     """The first core takes 5 ms of the 6, needs 1, keeps 1 and gives back 3, so the second one gets 4."""
     ended = serve([0, 0.002], [0.001, 0.004], limit=0.06, cores=2)

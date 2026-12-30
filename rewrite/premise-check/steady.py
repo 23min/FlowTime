@@ -14,7 +14,7 @@ from statistics import fmean, stdev
 from made_up import serve
 
 TABLE = Path(__file__).parent / "steady.csv"
-COLUMNS = ("limit", "cores", "work", "spread", "load", "wait", "error")
+COLUMNS = ("limit", "work", "spread", "load", "wait", "error")
 CORES = 8
 COMBINATIONS = tuple(
     product((0.2, 0.5, 1.0), (0.00125, 0.0024, 0.010), (0.0, 0.5, 1.0), (0.1, 0.3, 0.5, 0.7, 0.8, 0.9))
@@ -46,5 +46,4 @@ if __name__ == "__main__":
         for combination, result in zip(
             COMBINATIONS, pool.map(simulate, *zip(*COMBINATIONS, strict=True)), strict=True
         ):
-            limit, work, spread, load = combination
-            table.writerow([limit, CORES, work, spread, load, *(f"{x:.7f}" for x in result)])
+            table.writerow([*combination, *(f"{x:.7f}" for x in result)])

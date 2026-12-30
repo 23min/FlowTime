@@ -15,11 +15,11 @@ from made_up import serve
 from tables import Visit
 
 TABLE = Path(__file__).parent / "climb.csv"
-COLUMNS = ("load", "wait", "error")
+COLUMNS = ("load", "wait", "error", "first_run")
 LIMIT, CORES, WORK, SPREAD = 0.2, 6, 0.0018, 0.5
 SECONDS = 30  # the length of a slice
 LOADS = tuple(percent / 100 for percent in (*range(20, 130, 10), *range(130, 10, -10)))
-RUNS = 400
+RUNS = 2000
 
 
 def play(run: int) -> list[float]:
@@ -48,4 +48,5 @@ if __name__ == "__main__":
         table = csv.writer(file, lineterminator="\n")
         table.writerow(COLUMNS)
         for load, waits in zip(LOADS, zip(*runs, strict=True), strict=True):
-            table.writerow([load, f"{fmean(waits):.7f}", f"{stdev(waits) / RUNS**0.5:.7f}"])
+            columns = fmean(waits), stdev(waits) / RUNS**0.5, waits[0]
+            table.writerow([load, *(f"{x:.7f}" for x in columns)])

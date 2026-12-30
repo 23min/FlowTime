@@ -4,12 +4,8 @@ Run from this folder: uv run pytest
 """
 
 import csv
-from concurrent.futures import ProcessPoolExecutor
-from statistics import fmean
 
-import pytest
-
-from climb import CORES, LIMIT, LOADS, RUNS, SECONDS, SPREAD, TABLE, WORK, play
+from climb import CORES, LIMIT, LOADS, SECONDS, SPREAD, TABLE, WORK, play
 from service import PERIOD, run_limited
 
 
@@ -37,10 +33,7 @@ def test_the_computed_wait_follows_a_load_that_passes_the_limit_and_falls_again(
 
 
 def test_the_table_of_a_climbing_load_is_what_climb_py_makes() -> None:
-    """Other runs than most of the table's, so each slice may differ by a few times its standard error."""
-    with ProcessPoolExecutor() as pool:
-        runs = list(pool.map(play, range(16)))
-    rows = table()
-    assert [load for load, _, _ in rows] == list(LOADS)
-    for (_, wait, error), waits in zip(rows, zip(*runs, strict=True), strict=True):
-        assert fmean(waits) == pytest.approx(wait, abs=4 * error * (RUNS / 16) ** 0.5 + 1e-5)
+    """The first of its runs, which the table keeps, exactly."""
+    with TABLE.open(newline="") as file:
+        rows = [(float(r["load"]), r["first_run"]) for r in csv.DictReader(file)]
+    assert rows == [(load, f"{wait:.7f}") for load, wait in zip(LOADS, play(0), strict=True)]
