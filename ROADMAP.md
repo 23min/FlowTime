@@ -220,14 +220,20 @@ Bring FlowTime's static-analysis and test-discipline posture up to current best 
 | M-0071 | Tier 2: Property snapshot mutation and architecture testing | draft |
 | M-0072 | Tier 3: Fuzzing coverage floor and supply chain scan | draft |
 
-## E-0027 — Check the rewrite's premise by replaying one lab run (proposed)
+## E-0027 — Check FlowTime's idea on real recordings before the rewrite (active)
 
 ### Goal
 
-Find out, before the new repository or any Rust exists, whether a flow model explains a real run of openshift-lab: replay one ramp the lab ran with the premise check's Python program, and record a verdict against criteria fixed before the replay runs. A pass starts the rewrite's Stage B; a miss stops the plan for a rethink.
+Show, before the new repository or any Rust exists, what happened in a real incident: its recording becomes FlowTime's tables, and one page shows how work flowed and where the time went, without any model. Then find out whether FlowTime's way of modelling explains what real systems did. A small Python program is checked against a made-up service whose every setting is known, and replays a recording of openshift-lab, set against a mark fixed beforehand. What the model misses is a finding that says where to look next.
 
 | Milestone | Title | Status |
 |---|---|---|
-| M-0073 | Read a lab run's folder into the replay's inputs | draft |
+| M-0073 | Show the lab's recordings on the page | done |
 | M-0074 | Replay the lab's ramp and record the premise check's verdict | draft |
+| M-0075 | Replay a bank's phone calls and judge the result | done |
+| M-0076 | Compute the wait under a CPU limit, checked on a made-up service | in_progress |
+| M-0077 | Turn a real incident into FlowTime's tables | done |
+| M-0078 | Show the incident on one page | done |
+| M-0079 | Show where a recording's extra time went in one picture | in_progress |
+| M-0080 | Explore a recording with the drawings of the experiment page | draft |
 

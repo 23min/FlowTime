@@ -1,6 +1,6 @@
 # FlowTime's input tables
 
-**Status:** Proposed. The rows below are real; nothing reads these tables yet.
+**Status:** Proposed. The rows below are real; the premise check's Python is the only code that reads these tables.
 
 FlowTime starts at files that someone has already saved. How they were fetched is outside FlowTime. One small translator per source turns the files into the tables below, and everything after that reads only these tables. They contain no product, metric or label names, so a call centre and a cluster of services look the same.
 
@@ -32,7 +32,9 @@ FlowTime starts at files that someone has already saved. How they were fetched i
 
 ## Links: who passes work to whom
 
-`from`, `to`, `start`, `seconds`, `passed` (pieces), `time` (seconds, as the sender sees it), `waits` (yes if the sender waits for the answer, no if it hands the work over) and `order` (the order of a piece's calls, if known).
+`from`, `to`, `start`, `seconds`, `passed` (pieces sent in the slice), `answered` (pieces whose answer came back in the slice), `time` (seconds the sender waited for those, added up), `waits` (yes if the sender waits for the answer, no if it hands the work over) and `order` (the order of a piece's calls, if known).
+
+`answered` and `time` count where a call ends, as `finished` and `time_inside` do for work. So the sender's average wait and the receiver's average time cover the same pieces, except for a call that never arrived or an answer still on its way when a slice ends. The difference between the two is time lost on the way.
 
 ## Visits: one row per piece of work, if the source has them
 
@@ -77,11 +79,11 @@ Produced by `evidence/measurements/input-tables/examples.py`.
 
 | start | arrived | finished | failed | left | inside | time_inside | time_waiting | time_calls | worked | servers |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| −1 min | 30 | 30 | 0 | 0 | 0 | 10.1 | | 1.0 | 0.3 | |
-| +0 min | 38 | 38 | 0 | 0 | 0 | 13.2 | | 2.6 | 5.9 | |
-| +1 min | 35 | 34 | 0 | 0 | 1 | 12.0 | | 3.4 | 11.2 | |
+| −1 min | 30 | 30 | 0 | 0 | 0 | 10.1 | | | 0.3 | |
+| +0 min | 38 | 38 | 0 | 0 | 0 | 13.2 | | | 5.9 | |
+| +1 min | 35 | 34 | 0 | 0 | 1 | 12.0 | | | 11.2 | |
 
-The fault shows in `worked`: CPU use rises about forty-fold. The CPU metric's unit is not documented with the data; it is read here as a percentage of one core.
+The fault shows in `worked`: CPU use rises about forty-fold. The CPU metric's unit is not documented with the data; it is read here as a percentage of one core. `time_calls` is empty because the checkout service's calls to the currency service don't say which order made them.
 
 **openshift-lab**, recorded while idle, from its metrics alone:
 
@@ -94,9 +96,9 @@ The fault shows in `worked`: CPU use rises about forty-fold. The CPU metric's un
 
 ## What a translator does
 
-A translator is a short module of code, since its rules don't fit a settings file. For the shop, one rule is that health checks are not work. Reading a Prometheus or Elasticsearch file, turning a counter into amounts per slice, and building slices from visits are shared by all translators.
+A translator is a short module of code, since its rules don't fit a settings file. For the shop, one rule is that health checks are not work. Turning traces into visits and building slices from visits are shared by all translators. Reading Prometheus files and turning a counter into amounts per slice are in `lab.py`, the only one that needs them so far. A counter's value at the edge of a slice is read off a straight line between the samples before and after it.
 
-When a source counts the same thing in two ways, the translator compares them and reports the difference. If the visits are a sample, it compares average times instead: when those from the traces and the metrics disagree, the sample wasn't random. In the shop's data, a service's own request counter shows twice as many requests as the traces. The traces agree with the count taken outside the shop, 766 page requests a minute against 754, so the counter counts every request twice.
+When a source counts the same thing in two ways, the translator compares them and reports the difference. If the visits are a sample, it compares average times instead: when those from the traces and the metrics disagree, the sample wasn't random. In the shop's data, a service's own request counter shows twice as many requests as the traces. The traces agree with the count taken outside the shop, 766 page requests a minute against 754, so the counter counts every request twice. Two health checks every ten seconds, which the traces record as pages, would account for the 12.
 
 ## Is a dataset suitable?
 
@@ -108,4 +110,6 @@ When a source counts the same thing in two ways, the translator compares them an
 
 - **Call centre:** January 1999 from the [University of Bern's copy](https://www.math-stat.unibe.ch/studium/skripten_und_lehrmaterial/datensaetze_imsv/callcenter/index_ger.html). Free to use; its owners ask to be told about and credited in publications.
 - **Shop:** case `re2ob_checkoutservice_cpu_1` of [RCAEval](https://huggingface.co/datasets/phamquiluan/RCAEval), MIT licence.
+- **Shop, catalogue delayed:** case `re2ob_productcatalogservice_delay_1` of the same collection. `premise-check/shop.py` needs its `traces.parquet` and `inject_time.txt`, and the tests look for them in `premise-check/data/re2ob_productcatalogservice_delay_1/`.
 - **openshift-lab:** `runs/loadtest-20261223T143312Z` in the shared data folder.
+- **openshift-lab under load:** `runs/loadtest-20261226T102008Z`, slow in bursts, and `runs/loadtest-20261227T103228Z`, steady, in the same folder. `premise-check/lab.py` reads both.

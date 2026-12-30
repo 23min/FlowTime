@@ -1,7 +1,7 @@
 # FlowTime — Features for Telemetry-Based Analysis
 
 **Status:** Proposed — exploration only; nothing described here is implemented.
-**Date:** 2026-10-17, revised 2026-10-18, 2026-12-14 and 2026-12-15
+**Date:** 2026-10-17, revised 2026-10-18, 2026-12-14, 2026-12-15 and 2026-12-26
 
 FlowTime's flow model is the right abstraction for analysing a distributed system from its telemetry; seven features would turn it from a modeling tool into an analysis tool, and the first two matter most: building models from telemetry, and making the gaps between model and telemetry the main object of analysis. Its first use is explaining what happened in an incident; predictions follow, and only where the evidence reaches.
 
@@ -178,8 +178,8 @@ The seeded rewrite's order of work (`rewrite/spec.md`) builds these features, an
 
 ![Fig. 2. Three sources of telemetry, checked in order. First, a FlowTime run's own series, with no randomness, are written out and read back through the F1 adapters, with no model involved; the check is whether the same numbers come back, which catches a value the adapters lose or change but says nothing about whether the model is realistic. Second, a request-by-request random simulation with known capacity and variability, test tooling that is never shipped, is binned and put through the whole analysis loop, the same code real telemetry goes through; the check is whether the loop recovers the truth, which catches a fit that reports the wrong capacity but misses what the simulation leaves out. Third, real telemetry goes through the same loop, and then on to what-if with bands, with no answer key; the check is the residuals, model minus telemetry, which catch where the system differs from the model but miss a wrong model that happens to fit.](spec/2-three-checks.svg)
 
-1. **Ingestion adapters and raw flow accounting** (F1's adapters, F2's first half; rewrite B1): read telemetry and check it for flow balance.
-2. **Topology from traces** (F7; rewrite B1): call graph, fan-out multipliers, synchronous or asynchronous edges.
+1. **Ingestion adapters and raw flow accounting** (F1's adapters, F2's first half; rewrite A1 on one incident, then B1): read telemetry and check it for flow balance.
+2. **Topology from traces** (F7; rewrite A1, then B1): call graph, fan-out multipliers, synchronous or asynchronous edges.
 3. **Calibration with provenance and identifiability** (F1): fitted parameters, variability included, with ranges, and flags for what the data can't determine. Rewrite A3 takes a first set as measured, step by step, from a run's bundle; rewrite B4 derives them from the configuration, spans and CPU.
 4. **Model residuals** (F2's second half; rewrite A3 with measured inputs, then B4): needs step 3.
 5. **Feedback mechanics** (F3; rewrite Stage C): blocking calls first, then timeouts and retries, then wasted work and goodput; modes come with the rewrite's next mechanisms (D). Each is accepted when it shrinks residuals on a real incident.

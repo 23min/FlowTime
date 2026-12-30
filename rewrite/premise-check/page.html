@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowTime: where the time went</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f6f7f8; --surface: #ffffff; --ink: #191919; --muted: #5f6368; --rule: #dfe2e5; --box: #eef1f4;
+  --line: #257de0; --flow: #9aa5b1; --calm: #dbe1e6; --lost: #dc3c3d; --lost-ink: #b32425;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #121314; --surface: #191919; --ink: #efefef; --muted: #a3a8ad; --rule: #33373b; --box: #26292d;
+    --line: #338ced; --flow: #67717c; --calm: #363c42; --lost-ink: #ff8a8a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 30px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 17px; margin: 40px 0 4px; }
+p { margin: 0; max-width: 72ch; }
+.muted { color: var(--muted); }
+.time { position: sticky; top: 0; z-index: 2; background: var(--page); padding: 14px 0 12px; margin-top: 18px;
+  border-bottom: 1px solid var(--rule); display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; }
+.time output { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.time input { width: 100%; accent-color: var(--line); height: 24px; margin: 0; }
+.finding { display: grid; font-size: 20px; line-height: 1.4; margin: 22px 0 20px; }
+.finding > * { grid-area: 1 / 1; }
+.unseen, tfoot { visibility: hidden; }
+.charts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 14px 16px; min-width: 0; }
+.panel h3 { font-size: 13px; font-weight: 500; color: var(--muted); margin: 0; }
+.panel b { font-size: 24px; font-weight: 600; }
+.scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.wide { overflow-x: auto; margin-top: 12px; }
+svg { display: block; width: 100%; height: auto; }
+svg text { fill: var(--ink); font: 12px system-ui, sans-serif; }
+svg .quiet { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.plot, .cells { cursor: ew-resize; touch-action: pan-y; }
+.series { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.span { fill: var(--lost); opacity: 0.12; }
+.cells { height: 22px; overflow: visible; }
+.cells, .hatched { background: linear-gradient(-45deg, var(--flow) 12.5%, transparent 12.5% 50%, var(--flow) 50% 62.5%, transparent 62.5%) 0 0 / 8px 8px; }
+.chosen { fill: none; stroke: var(--ink); stroke-width: 2; }
+.cursor { stroke: var(--ink); }
+.axis { stroke: var(--rule); }
+.plot *, .cells * { vector-effect: non-scaling-stroke; }
+.link { fill: none; stroke: var(--flow); }
+.head { fill: var(--flow); }
+.count { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.box { fill: var(--box); stroke: var(--flow); }
+.silent .box { fill: var(--surface); stroke-dasharray: 4 3; }
+.marked .link { stroke: var(--lost); }
+.marked .head { fill: var(--lost); }
+.marked .box { stroke: var(--lost); stroke-width: 2.5; }
+svg .warning { fill: var(--lost-ink); font-weight: 650; }
+table { border-collapse: collapse; width: 100%; min-width: 860px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th { font-size: 13px; font-weight: 500; color: var(--muted); vertical-align: bottom; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+td .plot { width: 220px; height: 30px; display: inline-block; vertical-align: middle; }
+tr.marked td:first-child { color: var(--lost-ink); font-weight: 650; }
+tfoot { line-height: 0; }
+tfoot td:first-child { font-weight: 650; }
+#picture { min-width: 0; }
+#picture td { border: 0; padding: 2px 0 2px 12px; }
+table tfoot td, #picture tfoot td { border: 0; padding-block: 0; }
+#picture th { padding: 0 0 4px 12px; }
+#picture :is(th, td):first-child { padding-left: 0; }
+#picture th:nth-child(2) { width: 100%; }
+#scale { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+#scale span { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+#scale svg { flex: 0 1 110px; min-width: 0; height: 12px; }
+#scale i { width: 24px; height: 12px; border: 1px solid var(--rule); }
+.unknown { color: var(--muted); font-style: italic; }
+details { margin-top: 16px; }
+summary { cursor: pointer; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 10px 0 0; }
+dt { font-weight: 600; }
+dd { margin: 0; max-width: 72ch; }
+@media (max-width: 760px) {
+  .charts, dl { grid-template-columns: 1fr; }
+  /* One grid for all rows, so that the row that can't be seen keeps the widths here too */
+  #picture { display: grid; grid-template-columns: 1fr auto auto; }
+  #picture :is(thead, tbody, tfoot, tr) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+  #picture :is(th, td):nth-child(2) { grid-area: 2 / 1 / 3 / 4; padding-left: 0; }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>Where the time went</h1>
+  <p><a id="beside" href="{{BESIDE}}">The same in drawings</a></p>
+  <p class="muted" id="period"></p>
+  <p class="muted">Everything here comes from a recording, without a model. What the recording doesn't say is shown as unknown.</p>
+
+  <div class="time">
+    <output id="now" for="slice"></output>
+    <input id="slice" type="range" autocomplete="off" aria-label="Moment in the recording">
+  </div>
+
+  <div class="finding"><p id="finding" aria-live="polite"></p></div>
+  <div class="charts" id="charts"></div>
+
+  <h2>Self time by service, over the recording</h2>
+  <p class="muted">A row for each service and a cell for each time bin. The redder the cell, the further the service's self time was above its baseline. All rows share one scale.</p>
+  <div class="panel wide">
+    <table id="picture">
+      <thead><tr><th>Service</th><th><div class="scale"></div></th><th>Self time</th><th>Baseline</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div id="scale"><span>near or below baseline</span><span><i class="hatched"></i>unknown</span><span><i></i>no requests completed</span></div>
+  </div>
+
+  <h2>Call graph</h2>
+  <p class="muted">Each box is a service with its self time per request: the latency its callers saw, less the time it waited for the services it calls itself. Together the self times add up to the average latency, apart from requests that were in progress when the bin began or ended. An arrow points from caller to callee, is thicker when there are more calls, and carries the number of calls in the bin.</p>
+  <div class="panel wide"><svg id="map" role="img" aria-label="The services and the calls between them"></svg></div>
+
+  <h2>Latency per call</h2>
+  <p class="muted">Averages over the calls that completed in the bin. The latency that callers see is made up of the service's self time, its downstream calls and the network. The service time is counted apart from these.</p>
+  <div class="panel wide">
+    <table id="places">
+      <thead><tr><th>Service</th><th>Calls</th><th>Latency</th><th>Self time</th><th>Service time</th><th>Downstream</th><th>Network</th><th>Latency over the recording,<br>each on its own scale</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <details>
+    <summary>Calls between services, as a table</summary>
+    <div class="panel wide">
+      <table id="links">
+        <thead><tr><th>Caller</th><th>Callee</th><th>Calls</th><th>Latency</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </details>
+
+  <h2>Definitions</h2>
+  <dl>
+    <dt>Latency</dt><dd>The time from start to finish: of a request at the top of the page, and of one call, as its caller sees it, in the tables. Also called response time.</dd>
+    <dt>Self time</dt><dd>The time at a service without its downstream calls. In the call graph and over the recording it is per request and includes the network. Per call it is measured at the service, without the network.</dd>
+    <dt>Service time</dt><dd>The work a service did in the bin, such as its CPU time, divided by the calls it completed. If the self time is much longer, most of the rest was waiting. The self time can also be the shorter one, because a service works between its calls too.</dd>
+    <dt>Downstream</dt><dd>The time a service waited for the services it calls.</dd>
+    <dt>Network</dt><dd>The latency that callers see, less the time the call was at the service. It includes any waiting before the service notices the call.</dd>
+    <dt>Baseline</dt><dd>The median of the bins that the top of the page names.</dd>
+    <dt>▲</dt><dd>Latency was more than twice the baseline, and more than half of the extra latency was self time at these services. They are the fewest of which that is true. This says where the time was spent, not why: the cause can be somewhere else, or a change in the mix of requests. The charts at the top are shaded while latency is that high, and a service's own chart while it is marked. Over the recording, red says less: the self time was above its baseline, whether the service is marked or not.</dd>
+    <dt>Unknown</dt><dd>The recording doesn't say. A service with a dashed outline is not instrumented, so only the calls to it and their latency are known. Over the recording, a bin is unknown at every service if the latency of the requests is unknown, or if the self times add up to far more than that latency: calls completed whose requests didn't, and the self times say little about the requests that did.</dd>
+    <dt>–</dt><dd>No calls or requests completed in this bin, so there is no average.</dd>
+  </dl>
+</main>
+
+<script id="facts" type="application/json">{{FACTS}}</script>
+<script>
+{{shared.js}}
+</script>
+<script>
+/** Clicking or dragging over a drawing chooses a slice: the one that `slice` gives for how far along it is. */
+function choose(svg, slice) {
+  const drag = event => {
+    if (!event.buttons) return;
+    const box = svg.getBoundingClientRect();
+    slider.value = slice((event.clientX - box.left) / box.width);
+    move();
+  };
+  // The drag goes on when the pointer leaves the drawing.
+  svg.addEventListener("pointerdown", event => { svg.setPointerCapture(event.pointerId); drag(event); });
+  svg.addEventListener("pointermove", drag);
+}
+
+/** A line over the whole recording, shaded where something stands out. */
+function plot(parent, values, shaded, width, height) {
+  const svg = el(parent, "svg", { class: "plot", viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none" });
+  const top = highest(values) || 1;
+  const x = i => i / Math.max(last, 1) * width;
+  const y = v => height - 2 - v / top * (height - 4);
+  shaded.forEach((yes, i) => yes && el(svg, "rect", { class: "span", x: x(i - 0.5), width: x(1), y: 0, height }));
+  el(svg, "line", { class: "axis", x1: 0, x2: width, y1: height - 0.5, y2: height - 0.5 });
+  const line = values.map((v, i) => !isNumber(v) ? "" : !isNumber(values[i - 1]) ? `M${x(i)} ${y(v)}h0` : `L${x(i)} ${y(v)}`);
+  el(svg, "path", { class: "series", d: line.join("") });
+  const cursor = el(svg, "line", { class: "cursor", y1: 0, y2: height });
+  redraw.push(i => { cursor.setAttribute("x1", x(i)); cursor.setAttribute("x2", x(i)); });
+  choose(svg, along => Math.round(along * last));
+}
+
+/* The whole */
+for (const [title, values, format] of [
+  ["Average latency", facts.whole.time, duration],
+  ["Arrivals per bin", facts.whole.arrived, count],
+  ["Work in progress (WIP) at the end of the bin", facts.whole.inside, count],
+]) {
+  const panel = el(document.getElementById("charts"), "div", { class: "panel" });
+  el(panel, "h3", {}, title);
+  const value = el(panel, "b");
+  plot(panel, values, facts.whole.delayed, 320, 90);
+  const scale = el(panel, "div", { class: "scale" });
+  for (const text of [clock(0), values.some(isNumber) ? `max ${format(highest(values))}` : "", clock(last)]) el(scale, "span", {}, text);
+  redraw.push(i => show(value, format(values[i])));
+}
+
+/* The picture: a row for each place, a cell for each slice, and a colour for the time the place adds */
+const CALM = "var(--calm)";
+const shade = step => step ? `color-mix(in oklab, var(--lost) ${100 * step / STEPS}%, ${CALM})` : CALM;
+for (const i of [0, last]) el(document.querySelector("#picture .scale"), "span", {}, clock(i));
+for (const place of facts.places) {
+  const row = el(document.querySelector("#picture tbody"), "tr", { "data-place": place.name });
+  el(row, "td", {}, place.name);
+  const svg = el(el(row, "td"), "svg", { class: "cells", viewBox: `0 0 ${last + 1} 1`, preserveAspectRatio: "none" });
+  const cells = { [CALM]: [] };  // under every known cell, so that the hatching doesn't shine through between two
+  const paint = (colour, i) => (cells[colour] ??= []).push(`M${i} 0h1v1h-1z`);
+  place.extra.forEach((extra, i) => {
+    if (typeof place.part[i] === "string") paint("var(--surface)", i);
+    if (extra === null) return;  // the hatching shows
+    paint(CALM, i);
+    if (extra > 0) paint(shade(step(extra)), i);
+  });
+  for (const [colour, shapes] of Object.entries(cells)) el(svg, "path", { style: `fill: ${colour}`, d: shapes.join("") });
+  const chosen = el(svg, "rect", { class: "chosen", width: 1, height: 1 });
+  choose(svg, along => Math.floor(along * (last + 1)));
+  const part = el(row, "td", { class: "part" });
+  show(el(row, "td", { class: "usual muted" }), duration(place.usual));
+  redraw.push(i => { chosen.setAttribute("x", i); show(part, duration(place.part[i])); });
+}
+keepWidths(document.getElementById("picture"), [
+  [[]], [[]], [facts.places.flatMap(place => place.part), duration], [facts.places.map(place => place.usual), duration],
+]);
+const steps = document.querySelector("#scale span");
+const swatches = el(steps, "svg", { viewBox: `0 0 ${STEPS + 1} 1`, preserveAspectRatio: "none" });
+for (let step = 0; step <= STEPS; step++) el(swatches, "rect", { x: step, width: 1, height: 1, style: `fill: ${shade(step)}` });
+steps.append(strongest);
+
+/* The map */
+const map = document.getElementById("map");
+const columns = {};  // the heights in use in each column
+for (const [column, height] of [...facts.places.map(p => p.at), ...facts.links.flatMap(l => l.path)])
+  (columns[column] ??= new Set()).add(height);
+const across = Object.keys(columns).length;
+const tallest = Math.max(...Object.values(columns).map(heights => heights.size));
+const [BOX, TALL] = [176, 46];
+const [WIDTH, HEIGHT] = [Math.max(1080, across * (BOX + 60)), 68 * tallest];
+map.style.minWidth = `${WIDTH / 1.2}px`;
+map.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
+const spot = ([column, height]) =>
+  [across > 1 ? BOX / 2 + 2 + column * (WIDTH - BOX - 4) / (across - 1) : WIDTH / 2, height * HEIGHT];
+const busiest = highest(facts.links.map(link => highest(link.calls)));
+
+for (const link of facts.links) {
+  const target = facts.places.find(place => place.name === link.to);
+  const together = facts.links.filter(other => other.to === link.to).sort((a, b) => a.path.at(-2)[1] - b.path.at(-2)[1]);
+  const aside = (together.indexOf(link) - (together.length - 1) / 2) * Math.min(15, TALL / together.length);
+  const group = el(map, "g", { "data-from": link.from, "data-to": link.to });
+  const points = link.path.map(spot);
+  points.at(-1)[0] -= 9;  // room for the arrow's head
+  points.at(-1)[1] += aside;
+  let [x, y] = points[0];
+  let d = `M${x} ${y}`;
+  for (const [toX, toY] of points.slice(1)) {  // along the box or past it, then a curve to the next one
+    const half = (x + toX) / 2;
+    d += `H${x + BOX / 2}C${half} ${y} ${half} ${toY} ${toX - BOX / 2} ${toY}`;
+    [x, y] = [toX, toY];
+  }
+  x -= BOX / 2;
+  const line = el(group, "path", { class: "link", d });
+  el(group, "path", { class: "head", d: `M${x - 1} ${y - 5}l10 5l-10 5z` });
+  const label = el(group, "text", { class: "quiet count", x: x - 6, y: y - 4, "text-anchor": "end" });
+  redraw.push(i => {
+    line.setAttribute("stroke-width", link.calls[i] ? 1 + 5 * Math.sqrt(link.calls[i] / busiest) : 0.5);
+    show(label, count(link.calls[i]));
+    group.classList.toggle("marked", target.standsOut[i]);
+  });
+}
+
+for (const place of facts.places) {
+  const [x, y] = spot(place.at);
+  const group = el(map, "g", { "data-place": place.name, class: place.records ? "" : "silent" });
+  el(group, "rect", { class: "box", x: x - BOX / 2, y: y - TALL / 2, width: BOX, height: TALL, rx: 6 });
+  el(group, "text", { x, y: y - 3, "text-anchor": "middle" }, place.name);
+  const note = el(group, "text", { class: "quiet", x, y: y + 13, "text-anchor": "middle" });
+  redraw.push(i => {
+    group.classList.toggle("marked", place.standsOut[i]);
+    note.classList.toggle("warning", place.standsOut[i]);
+    note.textContent = (place.standsOut[i] ? "▲ " : "") + duration(place.part[i])
+      + (place.standsOut[i] ? `, baseline ${duration(place.usual)}` : "") + (place.records ? "" : ", not instrumented");
+  });
+}
+
+/* The tables */
+for (const place of facts.places) {
+  const row = el(document.querySelector("#places tbody"), "tr", { "data-place": place.name });
+  const [name, calls, wait, own, worked, elsewhere, lost, chart] =
+    ["name", "calls", "wait", "own", "worked", "elsewhere", "lost", "chart"].map(column => el(row, "td", { class: column }));
+  if (place.asked) plot(chart, place.wait, place.standsOut, 220, 30);
+  redraw.push(i => {
+    row.classList.toggle("marked", place.standsOut[i]);
+    name.textContent = (place.standsOut[i] ? "▲ " : "") + place.name;
+    show(calls, count(place.calls[i]));
+    show(wait, place.asked ? duration(place.wait[i]) : "no callers");
+    show(own, duration(place.own[i]));
+    show(worked, duration(place.worked[i]));
+    show(elsewhere, duration(place.elsewhere[i]));
+    show(lost, place.asked ? duration(place.lost[i]) : "");
+  });
+}
+for (const link of facts.links) {
+  const row = el(document.querySelector("#links tbody"), "tr");
+  const [, , calls, wait] = [link.from, link.to, "", ""].map(text => el(row, "td", {}, text));
+  redraw.push(i => { show(calls, count(link.calls[i])); show(wait, duration(link.wait[i])); });
+}
+const all = (rows, column) => rows.flatMap(row => row[column]);
+keepWidths(document.getElementById("places"), [
+  [facts.places, place => (place.standsOut.includes(true) ? "▲ " : "") + place.name], [all(facts.places, "calls"), count],
+  ...["wait", "own", "worked", "elsewhere", "lost"].map(column => [all(facts.places, column), duration]),
+]);
+keepWidths(document.getElementById("links"), [[[]], [[]], [all(facts.links, "calls"), count], [all(facts.links, "wait"), duration]]);
+
+redraw.push(tell);
+start();
+</script>
+</body>
+</html>

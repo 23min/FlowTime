@@ -2,9 +2,10 @@
 id: M-0074
 title: Replay the lab's ramp and record the premise check's verdict
 status: draft
-parent: E-0027
+parent: E-0028
 depends_on:
     - M-0073
+    - M-0076
 tdd: required
 acs:
     - id: AC-1
