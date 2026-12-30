@@ -18,6 +18,7 @@ acs:
     - id: AC-3
       title: The computed wait follows a load that passes the limit and falls again
       status: open
+      tdd_phase: red
     - id: AC-4
       title: The computed wait counts the time that Linux lets each core save
       status: met
