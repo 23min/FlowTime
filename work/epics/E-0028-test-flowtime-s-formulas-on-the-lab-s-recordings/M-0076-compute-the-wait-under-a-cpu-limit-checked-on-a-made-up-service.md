@@ -42,7 +42,7 @@ Compute the wait under a CPU limit correctly. A small made-up service, whose arr
 
 ### AC-1 — The made-up service hands out CPU time the way Linux does
 
-A simulation takes the arrivals, the CPU work of each request, the limit and the number of cores, and gives each request's visit. **Pass criterion**: a request of 50 ms arriving alone at the start of a period, with an allowance of 20 ms per 100 ms, is done after 210 ms; requests running at the same time on several cores use up the allowance together; without a limit, the mean wait agrees with the formula for several servers that `service.py` already has. **Edge cases**: a request that arrives while the service is stopped waits for the next period; an allowance that isn't used is not saved up, beyond the 1 ms per core of M-0076/AC-4. **Code references**: `rewrite/premise-check/made_up.py`; `rewrite/premise-check/test_made_up.py`.
+A simulation takes the arrivals, the CPU work of each request, the limit and the number of cores, and gives each request's visit. **Pass criterion**: a request of 50 ms arriving alone at the start of a period, with an allowance of 20 ms per 100 ms, is done after 210 ms; requests running at the same time on several cores use up the allowance together; without a limit, the mean wait of requests whose work has a spread of its whole average agrees with the formula for several servers that `service.py` already has. **Edge cases**: a request that arrives while the service is stopped waits for the next period; an allowance that isn't used is not saved up, beyond the 1 ms per core of M-0076/AC-4. **Code references**: `rewrite/premise-check/made_up.py`; `rewrite/premise-check/test_made_up.py`.
 
 ### AC-2 — The computed wait matches at steady load
 
@@ -75,10 +75,10 @@ Linux gives each core its share of the allowance in pieces, and a core that fall
 - The simulation includes how the kernel hands the allowance to each core, because it changes the wait. For work like the receiver's at 80, 90 and 100 requests a second, one shared allowance made the simulated waits about 1.5 times those under the kernel's rules (2026-12-30).
 - The spread of the work is measured, not chosen. In the lab's recording `loadtest-20261227T205853Z`, at 10 and 20 requests a second, a request's own time in the receiver, storage and encryption has a spread of 0.36 to 0.55 of its average. That time stands in for the CPU work, which isn't recorded per request.
 - **What a stopped request still needs is taken from a standard rule**, the mean residual life of renewal theory: half its work if work is constant, more the more it differs. The rule isn't exact here, because requests that arrive while the service is stopped still need all their work. Three finer ways to count it were outside the bounds in 5, 9 and 11 of 108 combinations, against 2 (2026-12-26). Trying more until all fit would fit the formula to the simulation, which the constraints rule out.
-- One slow server, the formula this one replaces, is outside the bounds in 125 of the 162 combinations of M-0076/AC-4 (2026-12-30).
+- One slow server, the formula this one replaces, is outside the bounds in 124 of the 162 combinations of M-0076/AC-4 (2026-12-30).
 - **Why the computed wait is too short at a low limit.** The formula takes it that every core has saved its full 1 ms. A core that has just used its time has less, and what one core has saved doesn't help a request on another.
-- **What the simulation leaves out.** The kernel can hand returned time to stopped cores within a period, by a timer. That made the waits about 5% shorter for work like the receiver's at 100 requests a second (2026-12-30).
-- **Which core a request starts on matters.** When every request started on the free core with the lowest number, the waits were 20 to 25% longer than on a random one, for work like the receiver's at 80 to 100 requests a second (2026-12-30). The lab's recordings don't say which core a request ran on.
+- **What the simulation leaves out.** The kernel can hand returned time to stopped cores within a period, by a timer. And a core that has been idle for a while can take over a waiting request, where the simulation's cores do so only when they have just finished one. For work like the receiver's at 80 and 100 requests a second, the timer makes the waits 3 to 4% shorter and the idle cores make them 13 to 24% longer. Together they change them by 1 to 2% (2026-12-30).
+- **Which core a request starts on matters.** When every request started on the free core with the lowest number, the waits were about 25% longer than on a random one, for work like the receiver's at 80 to 100 requests a second (2026-12-30). The lab's recordings don't say which core a request ran on.
 
 ## Surfaces touched
 
@@ -101,35 +101,46 @@ Linux gives each core its share of the allowance in pieces, and a core that fall
 
 ## Release note
 
+No user-visible change: the program that computes the wait is for planning the rewrite, and FlowTime itself is untouched.
+
 ## Decisions made during implementation
 
-- **AC-2 allows misses in 5% of the combinations** (2026-12-30). It asked for every combination until the result was known: 106 of 108 within the bounds. The other two are of requests that all need exactly the same work, and three finer formulas did worse. Trying until every combination fits would fit the formula to the simulation. The combinations now include a spread like that of the lab's requests.
-- **The formula goes on to the lab with a miss against its mark** (2026-12-30). Under Linux's rules for each core it reaches 90% and not 95%. It stays as it is, because changing it until it fits would fit it to the simulation. In `M-0074` the simulation runs beside it: if the formula misses and the simulation doesn't, the formula is too rough, and if both miss, the lab does something that neither describes.
-- **M-0076/AC-3 is met with one slice outside the bounds** (2026-12-30). Its text asked for every judged slice until the result was known: 16 of 17. The criterion is about the queue that carries over, which the formula follows past the limit and back. The slice that missed is on the way up at 80%, before there is a queue to carry over, and its computed wait is too short like those of M-0076/AC-4.
+- **M-0076/AC-2 allows misses in 5% of the combinations** (2026-12-30). It asked for every combination until the result was known: 106 of 108 within the bounds. Trying formulas until every combination fits would fit them to the simulation.
+- **M-0076/AC-4 replaces the comparison of M-0076/AC-2** (2026-12-30). M-0076/AC-2 is met by the formula as it was at commit f4b3e5f9. The formula now counts the time that each core saves, which a service with one shared allowance doesn't have, and against that service it is within the bounds in 125 of the 162 combinations.
+- **The formula goes on to the lab with a miss against its mark** (2026-12-30). Under Linux's rules for each core it reaches 91% and not 95%. It stays as it is. In `M-0074` the simulation runs beside it: if the formula misses and the simulation doesn't, the formula is too rough, and if both miss, the lab does something that neither describes.
+- **M-0076/AC-3 is met with one slice outside the bounds** (2026-12-30). Its text asked for every judged slice until the result was known. Of the 17, 15 are within the bounds, one is outside, and for one the simulation can't tell. The criterion is about the queue that carries over, which the formula follows past the limit and back. The slice outside is on the way up at 80%, before there is a queue to carry over, and its computed wait is too short like those of M-0076/AC-4.
 
 ## Validation
 
 **M-0076/AC-2, the wait at steady load with one allowance for all cores** (2026-12-30, at commit f4b3e5f9). `uv run pytest -k made_up_services -rP` in `rewrite/premise-check` compared every combination and printed those outside the bounds. 157 of the 162 were within them. The others are all at loads of 80% or 90%, and the computed wait is too long in each:
 
 | Limit, cores | Work per request, ms | Spread, share of the average | Load | Made-up service, ms | Computed, ms |
-|---|---|---|---|---|---|
-| 0.2 | 1.25 | 0 | 90% | 8.7 | 11.5 |
-| 0.2 | 1.25 | 0.5 | 90% | 12.1 | 15.2 |
-| 0.2 | 2.4 | 0 | 80% | 6.6 | 8.5 |
-| 0.5 | 2.4 | 0 | 90% | 4.9 | 6.5 |
-| 0.5 | 2.4 | 0.5 | 90% | 6.9 | 8.8 |
+|---|---|---|---|---|
+| 1.25 | 0.5 | 90% | 7.7 | 5.4 |
+| 1.25 | 1 | 80% | 3.1 | 1.5 |
+| 2.4 | 0 | 70% | 1.4 | 0.3 |
+| 2.4 | 0 | 80% | 4.5 | 2.1 |
+| 2.4 | 0.5 | 70% | 2.2 | 0.7 |
+| 2.4 | 0.5 | 80% | 6.8 | 3.9 |
+| 2.4 | 1 | 70% | 5.9 | 3.0 |
+| 2.4 | 1 | 80% | 14.2 | 10.2 |
+| 10 | 0 | 30% | 2.6 | 1.1 |
+| 10 | 0 | 50% | 11.3 | 6.2 |
+| 10 | 0.5 | 10% | 2.5 | 0.6 |
+| 10 | 0.5 | 30% | 7.8 | 3.2 |
+| 10 | 0.5 | 50% | 20.6 | 12.2 |
+| 10 | 1 | 10% | 8.2 | 5.8 |
+| 10 | 1 | 30% | 17.2 | 12.5 |
 
-On 90 combinations that aren't in the criterion, 2 are outside the bounds: limits of 0.3 and 0.75 core, mean work of 1.7, 5 and 17 ms, a spread of 0, 0.35 and 0.75 of the average, and loads of 20, 40, 60, 75 and 85%. At a limit of 0.3 it gives 3.9 ms against 2.7 for work of 1.7 ms with a spread of 0.35 at 85%, and 3.9 against 5.5 for constant work of 17 ms at 20%.
-
-**M-0076/AC-3, a load that passes the limit and falls again** (2026-12-30). `uv run pytest test_climb.py -rP` in `rewrite/premise-check` compares every slice with the average of 400 simulated runs, which `climb.py` writes to `climb.csv`. 16 of the 17 judged slices are within the bounds. On the way up at 80% the computed wait is 1.4 ms too short where 1 ms is allowed, and the simulated one has a standard error of 0.1 ms. In the slices that aren't in the table, both waits are below 0.1 ms.
+**M-0076/AC-3, a load that passes the limit and falls again** (2026-12-30). `uv run pytest test_climb.py -rP` in `rewrite/premise-check` compares every slice with the average of 2,000 simulated runs, which `climb.py` writes to `climb.csv`. Of the 17 judged slices 15 are within the bounds. On the way up at 80% the computed wait is 1.2 ms too short where 1 ms is allowed, and the simulated one has a standard error of 0.05 ms. At 50% on the way down it is 2.6 ms too short where 3.5 is allowed, but the simulated wait has a standard error of 2 ms, because it comes from the few runs in which the queue is still there. In the slices that aren't in the table, both waits are below 0.1 ms.
 
 | Load | Made-up service | Computed | Bounds |
 |---|---|---|---|
 | 60%, climbing | 0.3 ms | 0.1 ms | within |
 | 70%, climbing | 0.9 ms | 0.4 ms | within |
-| 80%, climbing | 3.5 ms | 2.1 ms | **outside** |
-| 90%, climbing | 19.8 ms | 17.3 ms | not judged |
-| 100%, climbing | 344 ms | 370 ms | not judged |
+| 80%, climbing | 3.3 ms | 2.1 ms | **outside** |
+| 90%, climbing | 17.9 ms | 17.3 ms | not judged |
+| 100%, climbing | 354 ms | 370 ms | not judged |
 | 110%, climbing | 2.6 s | 2.7 s | not judged |
 | 120%, climbing | 7.9 s | 8.5 s | within |
 | 130%, the peak | 15.6 s | 17.1 s | within |
@@ -139,10 +150,10 @@ On 90 combinations that aren't in the criterion, 2 are outside the bounds: limit
 | 90%, falling | 46.0 s | 46.0 s | not judged |
 | 80%, falling | 45.0 s | 42.7 s | within |
 | 70%, falling | 35.4 s | 31.7 s | within |
-| 60%, falling | 12.1 s | 10.1 s | within |
-| 50%, falling | 12.3 ms | 11.2 ms | within |
+| 60%, falling | 12.2 s | 10.1 s | within |
+| 50%, falling | 13.9 ms | 11.2 ms | too uncertain to say |
 
-**M-0076/AC-4, the same combinations under Linux's rules for each core** (2026-12-30). The same command compares them. 145 of the 162 are within the bounds, which is 90% and less than the 95% asked for. Without the saved time it is 137. The others are all at a limit of 0.2 cores, and the computed wait is too short in each:
+**M-0076/AC-4, the same combinations under Linux's rules for each core** (2026-12-30). The same command compares them. 147 of the 162 are within the bounds, which is 91% and less than the 95% asked for. Without the saved time it is 137. The mark is easier than it looks, because many combinations hardly wait: an answer of no wait at all would be within the bounds in 102. Of the 60 whose wait is over 1 ms, the formula is within them in 45. The others are all at a limit of 0.2 cores, and the computed wait is too short in each:
 
 | Work per request, ms | Spread, share of the average | Load | Made-up service, ms | Computed, ms |
 |---|---|---|---|---|
@@ -164,7 +175,9 @@ On 90 combinations that aren't in the criterion, 2 are outside the bounds: limit
 | 10 | 1 | 10% | 8.2 | 5.8 |
 | 10 | 1 | 30% | 17.1 | 12.5 |
 
-For work like that of the lab's services, 22 of 24 combinations are within the bounds, and 17 without the saved time: a limit of 0.2 on 6 cores, mean work of 1.32, 1.6 and 1.78 ms, a spread of 0.25 and 0.5 of the average, and 60, 80, 90 and 100 requests a second. The other two are 1.0 and 1.2 ms too short where 1 ms is allowed: work of 1.6 ms at 100 a second and of 1.78 ms at 90, both with a spread of 0.5.
+For work like that of the lab's services, 23 of 24 combinations are within the bounds, and 17 without the saved time: a limit of 0.2 on 6 cores, mean work of 1.32, 1.6 and 1.78 ms, a spread of 0.25 and 0.5 of the average, and 60, 80, 90 and 100 requests a second. The other one is just over 1 ms too short where 1 ms is allowed: work of 1.6 ms at 100 a second with a spread of 0.5.
+
+**Tests** (2026-12-30, in this devcontainer). `uv run pytest`: 273 passed. `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check`: clean.
 
 ## Deferrals
 
@@ -172,4 +185,10 @@ For work like that of the lab's services, 22 of 24 combinations are within the b
 
 ## Reviewer notes
 
-- (none)
+- With the reviewer's own simulation, written separately from the kernel's code, `made_up.py` agrees on the end of every request, for 60,000 requests like the receiver's at 60, 80, 90 and 100 requests a second.
+- A calculation that follows Linux's rules exactly can still miss step A3's mark by chance, in up to 15% of the recordings that `mark.py` makes up for one service. `M-0074` has to say beforehand what a miss for a single service means.
+- `replay_step` in `service.py` still computes a CPU limit as one slow server. `M-0074` uses `run_limited` instead, which nothing but tests and `mark.py` calls yet.
+- Declined: counting work in halves of a request instead of quarters. It is simpler and closer to the simulation, but it moves the computed waits by up to 15%, and it would be chosen after seeing the results. Eighths and quarters agree within 2%.
+- Declined: replacing the simulation of one shared allowance in `test_made_up.py` with a single example. It is the only check of mean waits against a second simulation that stays in the repository.
+- Declined: a limit on how many slices of M-0076/AC-3 may miss. Each one is listed instead.
+- What this obliges later changes to do: a change to `made_up.py` needs both tables written again (`steady.py`, `climb.py`), until `M-0074` has given its verdict. The two tests that pin the combinations and the slice that miss also turn red when the formula gets better, and this file and `rewrite/spec.md` then need the new numbers.
