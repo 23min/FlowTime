@@ -1,15 +1,16 @@
 /* Drawings of a recording, one at a time, on a page like the experiment page (rewrite/pages/playable). In all of
-   them the colour is how much longer than usual each piece of work spent at a place, on the base page's scale, and
-   the size is how many calls the place got, each place to its own highest number. */
+   them the size is how long each piece of work spent at a place, each place to its own longest time, and the colour
+   is how much longer than usual that was, on the base page's scale. */
 const TAU = 2 * Math.PI;
 const SLICES = last + 1;
 const FUTURE = 0.5;  // how bright the slices after the chosen one are
 const TURN = 5 / 6;  // the part of a circle that the recording takes; the names stand in the rest
-const FILL = 0.84;  // the part of its room that a place takes when it gets the most calls
-const LEAST = 2;  // pixels, so that a place with hardly any calls keeps its colour
+const FILL = 0.84;  // the part of its room that a place takes at its longest time
+const LEAST = 2;  // pixels, so that a very short time keeps its colour
 const FONT = "11px system-ui, sans-serif";
 
 const LEAST_HATCHED = 6;  // pixels, so that the hatching can be recognised
+const LEAST_OPEN = 6;  // pixels, so that a place that opens up in the quiet circle is wider than the thin line
 
 let colours, scale, hatching;
 
@@ -19,11 +20,11 @@ const busiest = highest(facts.links.map(link => highest(link.calls))) || 1;
 
 /** What the drawings need to know, slice by slice: how it looks, a size from 0 to 1 or null if that is unknown, and
     whether it stands out. The look is a step on the scale, "unknown", or "empty" if there was nothing to measure. */
-function courseOf(times, extra, sizes, standsOut) {
-  const most = highest(sizes) || 1;
+function courseOf(times, extra, standsOut) {
+  const most = highest(times) || 1;
   const course = times.map((time, i) => ({
     look: typeof time === "string" ? "empty" : extra[i] === null ? "unknown" : step(extra[i]),
-    size: isNumber(sizes[i]) ? sizes[i] / most : null,
+    size: isNumber(time) ? time / most : null,
     open: standsOut[i],
   }));
   // The strongest colour is painted last, so that it stays visible where a slice is narrower than a pixel.
@@ -31,13 +32,13 @@ function courseOf(times, extra, sizes, standsOut) {
   const order = [...course.keys()].filter(i => course[i].look !== "empty").sort((a, b) => rank(a) - rank(b));
   return { course, order };
 }
-const courses = facts.places.map(place => courseOf(place.part, place.extra, place.calls, place.standsOut));
+const courses = facts.places.map(place => courseOf(place.part, place.extra, place.standsOut));
 const whole = facts.whole;
 const above = whole.time.map(time => isNumber(time) && whole.usual !== null ? time - whole.usual : null);
-const wholeCourse = courseOf(whole.time, above, whole.time, whole.delayed);
+const wholeCourse = courseOf(whole.time, above, whole.delayed);
 const ink = look => look === "unknown" ? hatching : scale[look];
 /** How much of its room a cell takes. If nothing about it is known, that is all of it. */
-const sizeOf = ({ look, size }) => size ?? (look === "unknown" ? 1 : 0);
+const sizeOf = ({ size }) => size ?? 1;
 /** The links with the numbers of their places. */
 const links = facts.links.map(link => {
   const [from, to] = [link.from, link.to].map(name => facts.places.findIndex(place => place.name === name));
@@ -107,7 +108,7 @@ function ground(g, track) {
   g.fill();
 }
 
-/** A thin line through all slices, dashed where it is unknown. It lies further out when the place got more calls. */
+/** A thin line through all slices, dashed where it is unknown. It lies further out when the time is longer. */
 function thinLine(g, track, { course, order }) {
   const high = Math.min(9, 0.4 * track.height);
   const level = i => (1 - FILL) / 2 * track.height + 1 + sizeOf(course[i]) * high;
@@ -300,10 +301,10 @@ function matrix(room, tall) {
   const turned = longest > Math.min(space, 130) - 10;
   const wide = within((room - label - (turned ? 0.72 * longest : 8)) / places, 48, 130);
   const top = turned ? 22 + 0.72 * longest : 30;
-  const high = within((tall - top - 12) / places, 26, 72);
+  const high = within((tall - top - 12) / places, 26, 40);
   const [x, y] = [column => label + (column + 0.5) * wide, line => top + (line + 0.5) * high];
   const tracks = facts.places.map((_, i) => row(label + i * wide + 3, top + i * high + 3, wide - 6, high - 6));
-  const most = Math.min(wide / 2 - 3, high / 2 - 3, 16);
+  const most = high / 5;
   return {
     width: Math.max(room, label + places * wide + (turned ? 0.72 * longest : 8)), height: Math.max(tall, top + places * high + 12),
     tracks, ground: true,
@@ -433,7 +434,8 @@ function quiet(room, tall) {
     ...drawn,
     course: g => drawn.tracks.forEach((track, i) => {
       thinLine(g, track, courses[i]);
-      blocks(g, track, courses[i], sizeOf, cell => cell.open, 0);
+      const least = LEAST_OPEN / (FILL * track.height);
+      blocks(g, track, courses[i], cell => Math.max(least, sizeOf(cell)), cell => cell.open, 0);
     }),
     over: (g, i) => drawn.over(g, i, link => courses[link.to].course[i].open),
   };
@@ -510,12 +512,12 @@ function waterfall(room, tall) {
 /* The page: one drawing at a time in the room, the numbers beside it, and the whole recording below it */
 
 const LAYOUTS = {
-  flow: ["Flow", flow, "The call graph from left to right, with the number of calls on each line. In a box, the lights show the chosen bin, and below them is the whole recording."],
-  matrix: ["Matrix", matrix, "Callers are rows and callees are columns. The larger the dot where they cross, the more calls. The diagonal has the whole recording of each service."],
-  circle: ["Circle", circle, "A ring for each service, with callers outside callees. Time runs clockwise. The height is the number of calls, each service relative to its own maximum."],
+  flow: ["Flow", flow, "The call graph from left to right, with the number of calls on each line. In a box, the lights show the chosen bin, and below them is the self time over the whole recording."],
+  matrix: ["Matrix", matrix, "Callers are rows and callees are columns. The larger the dot where they cross, the more calls. The diagonal has the self time of each service over the whole recording."],
+  circle: ["Circle", circle, "A ring for each service, with callers outside callees. Time runs clockwise. The height is the self time, each service relative to its own maximum."],
   quiet: ["Quiet circle", quiet, "A ring for each service. It is a thin line, dashed where the self time is unknown, and widens while that is most of the extra latency."],
-  unrolled: ["Unrolled", unrolled, "A row for each service, with callers above callees. The height is the number of calls, each service relative to its own maximum. The lines are the calls in the chosen bin."],
-  waterfall: ["Waterfall", waterfall, "The colour over time, a row for each service. The bars on the right are the calls in the chosen bin. The mark on each is the peak over the tenth of the recording up to then."],
+  unrolled: ["Unrolled", unrolled, "A row for each service, with callers above callees. The height is the self time, each service relative to its own maximum. The lines are the calls in the chosen bin."],
+  waterfall: ["Waterfall", waterfall, "The colour over time, a row for each service. The bars on the right are the self time in the chosen bin, each service relative to its own maximum. The mark on each is the peak over the tenth of the recording up to then."],
 };
 const byId = id => document.getElementById(id);
 const chosen = () => Number(slider.value);

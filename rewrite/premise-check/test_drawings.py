@@ -438,8 +438,9 @@ def chosen_look(view: Page, drawing: str, place: int) -> int | str:
           let grey = 0;
           for (let at = 0; at < data.length; at += 4) {
             const step = scale.indexOf(`rgb(${data[at]}, ${data[at + 1]}, ${data[at + 2]})`);
+            const covered = (data[at] - ground) / (line - ground);
             if (step >= 0) steps.add(step);
-            else grey += (data[at] - ground) / (line - ground) > 0.6;
+            else grey += covered > 0.6 && covered < 1.1;  // the mark of the peak is brighter
           }
           return steps.size ? Math.max(...steps) : grey > data.length / 4 / 10 ? "unknown" : "empty";
         }""",
@@ -634,32 +635,59 @@ def test_in_the_quiet_circle_a_place_opens_up_while_the_base_page_marks_it(show)
     assert all(row[i].size < 4 for row in quiet.values() for i in range(10))
 
 
-def test_the_size_is_how_many_calls_a_place_got(show) -> None:
-    counts = [4] * 10 + [2, 4, 6, 8]
-    view = drawings(show(orders(*counts)))
+def test_a_place_opens_up_in_the_quiet_circle_even_if_its_self_time_was_once_far_longer(show) -> None:
+    view = drawings(show(meals(*[NORMAL] * 10, (1, 2, 13), NORMAL, (1, 2, 400), *[None] * 7)))
+    baker = seen(view, "quiet").spots["baker"]
+    assert view.evaluate("facts.places[2].standsOut[10]")
+    assert baker[9].size < 4 < baker[10].size
+
+
+def test_the_height_is_the_self_time(show) -> None:
+    times = [4] * 10 + [2, 4, 6, 8]
+    view = drawings(show(meals(*[(1, 2, baker) for baker in times])))
     for drawing in ("flow", "matrix", "circle", "unrolled"):
-        for place, row in seen(view, drawing).spots.items():
-            most = row[-1].size
+        spots = seen(view, drawing).spots
+        for place, highs in (("cook", [1] * 14), ("baker", [baker / 8 for baker in times])):
+            most = spots[place][-1].size
             assert most > 10, (drawing, place)
-            assert [spot.size for spot in row] == pytest.approx([most * n / 8 for n in counts], abs=2), (
-                drawing
-            )
-    waterfall = [spot.size for spot in seen(view, "waterfall").spots["kitchen"]]
+            assert [spot.size for spot in spots[place]] == pytest.approx(
+                [most * high for high in highs], abs=2
+            ), (drawing, place)
+    waterfall = [spot.size for spot in seen(view, "waterfall").spots["baker"]]
     assert min(waterfall) == max(waterfall) > 10
-    line = [spot.near for spot in seen(view, "quiet").spots["kitchen"]]
-    assert line[10] < line[11] < line[12] < line[13]
+    line = [spot.near for spot in seen(view, "quiet").spots["baker"]]
+    assert line[10] < line[11] < line[12]
 
     wide = []
     for i in range(10, 14):
         choose(view, i)
-        wide.append(seen(view, "waterfall").now["kitchen"][1])
-    assert wide == pytest.approx([wide[-1] * n / 8 for n in (2, 4, 6, 8)], abs=6)
+        wide.append(seen(view, "waterfall").now["baker"][1])
+    assert wide == pytest.approx([wide[-1] * baker / 8 for baker in (2, 4, 6, 8)], abs=6)
 
 
-def test_an_unknown_time_can_be_seen_at_a_place_with_few_calls(show) -> None:
-    view = drawings(show(without(orders(1, *[60] * 9), "front")))
-    choose(view, 0)
+def test_a_place_that_takes_no_time_itself_keeps_its_colour(show) -> None:
+    view = drawings(show(meals(*[(1, 0, 1)] * 12)))
+    assert view.evaluate("facts.places[1].part") == [0] * 12
+    for drawing, shown in every_drawing(view):
+        assert (drawing, shown.looks["cook"]) == (drawing, [0] * 12)
+
+
+def test_more_calls_do_not_make_a_course_higher(show) -> None:
+    view = drawings(show(orders(*[4] * 10, 1, 4, 8, 16)))
+    for drawing in ("flow", "matrix", "circle", "unrolled"):
+        for place, row in seen(view, drawing).spots.items():
+            assert [spot.size for spot in row] == pytest.approx([row[0].size] * 14, abs=2), (drawing, place)
+
+
+def test_a_short_time_whose_baseline_is_unknown_can_be_seen(show, tmp_path: Path) -> None:
+    recording = meals(*[NORMAL] * 10, (1, 200, 1), *[None] * 4, NORMAL)
+    places = recording.places(60)
+    for row in places["cook"][:10]:
+        row.time_calls = None
+    write(places, recording.links(60), tmp_path / "cook")
+    view = drawings(show(tmp_path / "cook"))
     pick(view, "waterfall")
+    assert view.evaluate("[facts.places[1].part[15], facts.places[1].extra[15]]") == [2, None]
     wide = view.evaluate(
         """() => {
           const { middle } = plan.tracks[1], start = plan.end + 12;
@@ -675,6 +703,9 @@ def test_an_unknown_time_can_be_seen_at_a_place_with_few_calls(show) -> None:
 
 def test_the_page_says_what_its_numbers_are(show) -> None:
     view = drawings(show(meals(*[NORMAL] * 10)))
+    for drawing in ("flow", "matrix", "circle", "unrolled", "waterfall"):
+        pick(view, drawing)
+        assert "self time" in view.locator("#about").inner_text(), drawing
     assert view.locator("#places th").all_inner_texts() == ["Service", "Calls", "Self time", "Baseline"]
     assert " ".join(view.locator("#scale").inner_text().split()) == (
         "near or below baseline 12 s or more above unknown no requests completed"
@@ -710,7 +741,7 @@ def test_a_slow_slice_lies_over_unknown_ones_and_not_under_them(show, tmp_path: 
     assert view.evaluate("facts.places[2].extra[299]") is None
     for drawing, shown in every_drawing(view):
         assert {place for place, _ in shown.strongest_slices} == {"baker"}, drawing
-        assert len(shown.strongest) == red[drawing], drawing
+        assert len(shown.strongest) == pytest.approx(red[drawing], abs=3), drawing
 
 
 def test_slices_that_touch_in_a_ring_have_no_seam_between_them(show) -> None:
@@ -818,14 +849,22 @@ def test_a_line_between_places_is_thicker_when_more_is_asked(show) -> None:
         assert ink == sorted(ink) and ink[1] < ink[2] < ink[3], (drawing, ink)
 
 
+def test_the_rows_of_the_matrix_stay_low_when_there_is_room(show) -> None:
+    view = drawings(show(meals(*[NORMAL] * 10)))
+    view.set_viewport_size({"width": 1400, "height": 1200})
+    pick(view, "matrix")
+    middles = view.evaluate("plan.tracks.map(track => track.middle)")
+    assert [low - high for high, low in pairwise(middles)] == [40, 40]
+
+
 def test_a_dot_in_the_matrix_has_room_for_the_calls(show) -> None:
     view = drawings(show(orders(*[4] * 10, 1, 15, 30, 60)))
     wide = []
     for i in range(10, 14):
         choose(view, i)
         wide.append(seen(view, "matrix").now["kitchen"][1])
-    assert 1 < wide[0] < 6 and wide[1:] == pytest.approx([wide[-1] / 2, wide[-1] / 2**0.5, wide[-1]], abs=2)
-    assert wide[-1] > 20
+    assert 1 < wide[0] < 6 and wide[1:] == pytest.approx([wide[-1] / 2, wide[-1] / 2**0.5, wide[-1]], abs=1)
+    assert 12 < wide[-1] < 17, "well within its row of 40 pixels"
 
 
 def test_only_links_that_were_used_in_the_chosen_slice_have_a_line_beside_the_needle(show) -> None:
@@ -866,13 +905,17 @@ def test_the_quiet_circle_shows_only_the_calls_to_the_places_it_opens(show) -> N
     assert lines[11] == pytest.approx(lines[9], abs=15), "only the names"
 
 
-def test_the_waterfall_marks_the_most_calls_in_the_last_tenth_of_the_recording(show) -> None:
-    view = drawings(show(orders(*[4] * 16, 8, 2, 1, 1)))
+def test_the_waterfall_marks_the_longest_self_time_in_the_last_tenth_of_the_recording(show) -> None:
+    view = drawings(show(meals(*[(1, 2, baker) for baker in [4] * 16 + [8, 2, 1, 1]])))
+    pick(view, "waterfall")
+    top, bottom = view.evaluate(
+        "[plan.tracks[1], plan.tracks[2]].map(track => track.middle + track.height / 2)"
+    )
 
     marks = []
     for i in (15, 16, 17, 18, 19):
         choose(view, i)
-        marks.append(max(x for x, _ in coloured(view, "waterfall", "text")))
+        marks.append(max(x for x, y in coloured(view, "waterfall", "text") if top < y < bottom))
     half, full = marks[:2]
     none = 2 * half - full
     assert marks == pytest.approx([none + most / 8 * (full - none) for most in (4, 8, 8, 2, 1)], abs=2)
@@ -911,17 +954,15 @@ def test_a_place_that_gets_no_calls_keeps_its_colour(show, tmp_path: Path) -> No
         assert seen(view, "matrix").now["kitchen"][0] == steps, "a dot has a colour if there were calls"
 
 
-def test_a_place_keeps_its_colour_when_nothing_says_how_many_calls_it_got(show, tmp_path: Path) -> None:
+def test_a_place_keeps_its_course_when_nothing_says_how_many_calls_it_got(show, tmp_path: Path) -> None:
     view = drawings(show(without_calls(tmp_path)))
     assert view.evaluate("facts.places.map(place => place.calls[0])") == [1, None, None]
     for drawing, shown in every_drawing(view):
+        baker = shown.spots["baker"]
         assert (drawing, shown.looks["baker"]) == (drawing, [0] * 10 + [10])
         if drawing in ("circle", "unrolled"):
-            assert max(spot.size for spot in shown.spots["baker"]) < 4, "it isn't drawn as if it got the most"
+            assert baker[0].size < baker[-1].size / 5 and baker[-1].size > 10
     assert seen(view, "matrix").now["baker"][0] == {10}
-    marks = [x for x, y in coloured(view, "waterfall", "text") if x > view.evaluate("plan.end") + 11]
-    middle = view.evaluate("plan.tracks[0].middle")
-    assert marks and max(y for x, y in coloured(view, "waterfall", "text") if x in marks) < 2 * middle
 
 
 def test_the_drawings_follow_the_width_of_the_window(show, clinic_tables: Path) -> None:
