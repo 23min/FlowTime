@@ -10,7 +10,7 @@ tdd: required
 acs:
     - id: AC-1
       title: The receiver's time counts from the request's arrival at the router
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-2
       title: Residuals are listed per service and step, largest first
