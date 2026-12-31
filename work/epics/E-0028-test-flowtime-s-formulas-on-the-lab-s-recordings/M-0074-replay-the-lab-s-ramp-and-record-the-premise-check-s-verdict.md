@@ -15,7 +15,7 @@ acs:
       title: Residuals are listed per service and step, largest first
       status: open
     - id: AC-3
-      title: The verdict applies step A3's two criteria
+      title: The receiver and storage are each judged by step A3's mark
       status: open
     - id: AC-4
       title: The lab's ramp is replayed and the verdict recorded
@@ -45,7 +45,7 @@ The replay runs step A2's program over the steps the reader yields, carrying eac
 
 **Pass criterion**: for given replayed and measured latencies, the list holds, per service and judged step, the replayed mean latency less the lab's and that difference as a share of the lab's, ordered by the share's size, largest first. **Edge cases**: equal shares keep step order; a step with no measured latency is listed as missing. **Code references**: `replay.py`; `test_replay.py`.
 
-### AC-3 — The verdict applies step A3's two criteria
+### AC-3 — The receiver and storage are each judged by step A3's mark
 
 The judge applies step A3's latency and knee criteria, as `rewrite/spec.md` states them, to the replayed and measured latencies. **Pass criterion**: for constructed latencies, a step inside the latency bound passes and one just outside fails, and a replayed knee at the lab's knee step or a neighbouring one passes while one two steps away fails. **Edge cases**: the 25% and 4 ms bounds exactly; the first step; a ramp with no knee, whose knee counts as one step past its last, and neither ramp having one, which the verdict records as untested. **Code references**: `replay.py`; `test_replay.py`.
 
