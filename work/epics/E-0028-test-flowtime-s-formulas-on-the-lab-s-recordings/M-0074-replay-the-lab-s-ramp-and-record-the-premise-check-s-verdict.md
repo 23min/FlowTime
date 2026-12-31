@@ -9,7 +9,7 @@ depends_on:
 tdd: required
 acs:
     - id: AC-1
-      title: The replay yields each service's latency per step
+      title: The receiver's time counts from the request's arrival at the router
       status: open
     - id: AC-2
       title: Residuals are listed per service and step, largest first
@@ -37,7 +37,7 @@ Replay the lab's first ramp with step A2's program from the reader's inputs, lis
 
 ## Acceptance criteria
 
-### AC-1 — The replay yields each service's latency per step
+### AC-1 — The receiver's time counts from the request's arrival at the router
 
 The replay runs step A2's program over the steps the reader yields, carrying each service's backlog from step to step, with own time from the first step; the slow server of rule 7 is replayed alongside. **Pass criterion**: on a fixture folder, each step's replayed latency equals `replay_step` for that step's inputs and the backlog carried from the step before, and the slow-server replay uses own time CPU ÷ share. **Edge cases**: a step at or above a service's capacity carries its backlog into the next step; the first step is replayed and never judged. **Code references**: `rewrite/premise-check/replay.py`; `rewrite/premise-check/test_replay.py`.
 
