@@ -13,7 +13,7 @@ acs:
       status: met
       tdd_phase: done
     - id: AC-2
-      title: Residuals are listed per service and step, largest first
+      title: Each service's time is calculated from the arrivals and the other recording
       status: open
     - id: AC-3
       title: The receiver and storage are each judged by step A3's mark
@@ -42,7 +42,7 @@ Calculate how long a request takes at the receiver and at storage in a recording
 
 `lab.py` finds each of the receiver's requests in the router's log by its `correlation.id`, and takes the arrival logged there, plus the 1 ms that it is early on average, as the request's arrival at the receiver. **Pass criterion**: in a small recording with such a log, the receiver's visits start at those moments, and the visits of the other services stay as they are. **Edge cases**: a recording without the log is read as before; a request that the log doesn't have stops the program and is named. **Code references**: `rewrite/premise-check/lab.py`; `rewrite/premise-check/test_lab.py`.
 
-### AC-2 — Each service's time per slice is calculated from the arrivals and the other recording
+### AC-2 — Each service's time is calculated from the arrivals and the other recording
 
 From one recording the program learns each service's time without waiting and its CPU time per request, as step A3 says. From the other it takes only how many requests arrived in each slice, and the CPU limit. The calculated time is the time without waiting plus the wait from `run_limited`, with the backlog carried from slice to slice. A service's own time is what its caller waits for it, less the calls it makes itself. The made-up service calculates the same slices, once with that many requests at random moments and once with the recorded moments. **Pass criterion**: on tables worked out by hand, both learned values are the expected ones, and each slice's calculated time is the time without waiting plus `run_limited`'s wait for that slice's arrivals and the backlog before it. **Edge cases**: the first and the last slice with work in them are left out; a slice whose CPU time is unknown teaches nothing; a recording with no slice below half the limit, or none from half up, is refused. **Code references**: `rewrite/premise-check/ramp.py`; `rewrite/premise-check/test_ramp.py`.
 
