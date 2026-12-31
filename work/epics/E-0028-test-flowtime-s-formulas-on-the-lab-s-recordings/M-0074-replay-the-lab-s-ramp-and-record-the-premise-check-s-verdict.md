@@ -15,7 +15,7 @@ acs:
     - id: AC-2
       title: Each service's time is calculated from the arrivals and the other recording
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-3
       title: The receiver and storage are each judged by step A3's mark
       status: open
