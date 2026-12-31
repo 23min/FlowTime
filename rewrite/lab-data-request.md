@@ -8,11 +8,15 @@ openshift-lab (`github.com/23min/openshift-lab`) is one source of data among oth
 
 FlowTime does the rest: it translates the files into its own tables (`input-tables.md`), marks what is missing as unknown, and reports what it cannot work out.
 
-**Received:** `loadtest-20261223T143312Z`, metrics from an idle lab, and two recordings under load with every trace, `loadtest-20261226T102008Z` and `loadtest-20261227T103228Z`. What FlowTime read in those two, and what it could not work out, is in the Validation section of `M-0073`, under `work/epics/`. Then came a load rising from 10 to 80 requests a second, recorded twice at random moments, after a short trial: `loadtest-20261227T205853Z`, which FlowTime works with, and `loadtest-20261227T210758Z`, which stays unopened until FlowTime has calculated its waiting times, so that the test is fair. The last is a load rising from 50 to 200 a second, `loadtest-20261227T214958Z`; the lab keeps FlowTime's report on it. FlowTime doesn't use every file yet; please keep saving them all.
+**Received:** `loadtest-20261223T143312Z`, metrics from an idle lab, and two recordings under load with every trace, `loadtest-20261226T102008Z` and `loadtest-20261227T103228Z`. What FlowTime read in those two, and what it could not work out, is in the Validation section of `M-0073`, under `work/epics/`. Then came a load rising from 10 to 80 requests a second, recorded twice at random moments, after a short trial: `loadtest-20261227T205853Z`, which FlowTime has read, and `loadtest-20261227T210758Z`, which it hasn't opened. After that came a load rising from 50 to 200 a second, `loadtest-20261227T214958Z`; the lab keeps FlowTime's report on it. FlowTime doesn't use every file yet; please keep saving them all.
 
-**Wanted next:** the rising load recorded twice more, for the test of FlowTime's formulas: 10, 20, 40, 60, 80, 90 and 100 requests a second, a minute each, at random moments, with the same setup and on a quiet machine both times. The lab says which one is the second, and that one stays unopened until FlowTime has calculated its waiting times.
+**The pair for the test of FlowTime's formulas:** the same rising load twice, 10, 20, 40, 60, 80, 90 and 100 requests a second, a minute each, at random moments. FlowTime works with the first, `loadtest-20261231T094413Z`. The second, `loadtest-20261231T095544Z`, stays unopened until FlowTime has calculated its waiting times.
 
-**With them, when each request arrived.** The lab records this from now on; earlier recordings don't have it. The lab tested it with 20 single requests, and will check it under load on the new recordings.
+**Two runs at 200 a second,** `loadtest-20261231T173508Z` for 15 seconds and `loadtest-20261231T175536Z` for 20 minutes. The lab keeps FlowTime's reports on them.
+
+**Wanted next:** nothing.
+
+**When each request arrived.** The lab has recorded this since 2026-12-31; earlier recordings don't have it.
 
 - **What it is:** the moment a request's first byte reached the cluster's router, in front of the receiver, from the router's own log. A service's own record starts only when it starts on a request, so this is the one file that shows the wait before the receiver.
 - **How exact:** in whole milliseconds and rounded down twice, so about 1 ms early on average and up to 2. A single short wait says nothing; averages do, less that 1 ms. The wait includes a little of the router's own time.
