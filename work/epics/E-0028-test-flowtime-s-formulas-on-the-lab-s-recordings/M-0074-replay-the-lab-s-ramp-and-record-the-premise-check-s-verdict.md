@@ -1,7 +1,7 @@
 ---
 id: M-0074
 title: Replay the lab's ramp and record the premise check's verdict
-status: in_progress
+status: done
 parent: E-0028
 depends_on:
     - M-0073
