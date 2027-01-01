@@ -18,7 +18,7 @@ acs:
       tdd_phase: done
     - id: AC-3
       title: The receiver and storage are each judged by step A3's mark
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-4
       title: The lab's ramp is replayed and the verdict recorded
