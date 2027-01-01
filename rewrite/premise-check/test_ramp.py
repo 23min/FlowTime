@@ -272,8 +272,9 @@ def test_requests_that_finish_in_a_later_slice_count_where_they_arrive() -> None
 
 
 def test_a_slice_between_90_and_110_percent_of_the_limit_is_listed_and_not_judged() -> None:
-    """These use 8, 89, 91, 109 and 111% of it. What was recorded at 91 and 109% is far off."""
-    arrived = [50, 100, 1112, 1138, 1362, 1388, 50]
+    """These use 8, 89, 91, 109 and 111% of it. What was recorded at 91 and 109% is far off. The last slice,
+    which can be cut off, uses 91% and isn't listed."""
+    arrived = [50, 100, 1112, 1138, 1362, 1388, 1138]
     took = by_the_formula(arrived)
     took[3] = took[4] = 5.0
     found = judged(recorded(arrived, took))
@@ -287,14 +288,6 @@ def test_a_slice_with_an_unknown_value_is_left_out_and_counted(missing: str) -> 
     rows[3] = replace(rows[3], **{missing: None})
     found = judged(rows)
     assert (found.formula.left_out, sorted(found.formula.largest)) == (1, [1, 2, 4, 5])
-
-
-def test_the_slices_cut_off_at_the_ends_are_not_judged() -> None:
-    took = by_the_formula(RISING)
-    took[0] = took[-1] = 5.0
-    found = judged(recorded(RISING, took))
-    assert sorted(found.formula.largest) == [1, 2, 3, 4, 5]
-    assert found.formula.left_out == 0
 
 
 def lab(arrived: list[int], work: float, late: float = 0) -> tuple[Recording, Places, Links]:
@@ -337,12 +330,14 @@ def blocks(lines: Iterable[str]) -> dict[str, list[str]]:
 def test_the_report_says_how_each_way_of_calculating_does_for_each_service() -> None:
     """With the work learned from the first recording and the moments of the second."""
     arrived = [50, 100, 900, 1000, 1000, 50]
-    first, second = lab(arrived, 0.0016), lab(arrived, 0.0011)
+    first, second = lab([50, 100, 1000, 1000, 900, 50], 0.0016), lab(arrived, 0.0011)
     recording, places, links = second
     said = blocks(report(first, second, runs=2))
     assert list(said) == ["receiver", "storage", "encryption"]
     for place, lines in said.items():
         learned = learn(first[1], first[2], place)
+        unhindered, work = 1000 * learned.unhindered, 1000 * learned.work
+        assert lines[0] == f"{place}: {unhindered:.3f} ms without waiting, {work:.3f} ms of CPU a request"
         one, more, less = (
             compare(places, links, place, moments(recording, place), replace(learned, work=work), runs=2)
             for work in (learned.work, learned.work * 1.03, learned.work * 0.97)
@@ -362,11 +357,6 @@ def test_the_report_says_how_each_way_of_calculating_does_for_each_service() -> 
             assert [float(x) for x in re.findall(r"\d+\.\d{3}", rest)] == pytest.approx(
                 [1000 * error for error in errors], abs=0.00051
             )
-
-
-def test_the_report_learns_from_the_first_recording_only() -> None:
-    said = blocks(report(lab(RISING, 0.0016), lab(RISING, 0.0011), runs=2))
-    assert said["receiver"][0] == "receiver: 3.000 ms without waiting, 1.600 ms of CPU a request"
 
 
 def test_the_report_lists_every_judged_slice_by_its_difference_and_names_the_others() -> None:
