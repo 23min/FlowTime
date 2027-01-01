@@ -10,7 +10,7 @@ FlowTime does the rest: it translates the files into its own tables (`input-tabl
 
 **Received:** `loadtest-20261223T143312Z`, metrics from an idle lab, and two recordings under load with every trace, `loadtest-20261226T102008Z` and `loadtest-20261227T103228Z`. What FlowTime read in those two, and what it could not work out, is in the Validation section of `M-0073`, under `work/epics/`. Then came a load rising from 10 to 80 requests a second, recorded twice at random moments, after a short trial: `loadtest-20261227T205853Z`, which FlowTime has read, and `loadtest-20261227T210758Z`, which it hasn't opened. After that came a load rising from 50 to 200 a second, `loadtest-20261227T214958Z`; the lab keeps FlowTime's report on it. FlowTime doesn't use every file yet; please keep saving them all.
 
-**The pair for the test of FlowTime's formulas:** the same rising load twice, 10, 20, 40, 60, 80, 90 and 100 requests a second, a minute each, at random moments. FlowTime works with the first, `loadtest-20261231T094413Z`. The second, `loadtest-20261231T095544Z`, stays unopened until FlowTime has calculated its waiting times.
+**The pair for the test of FlowTime's formulas:** the same rising load twice, 10, 20, 40, 60, 80, 90 and 100 requests a second, a minute each, at random moments. FlowTime works with the first, `loadtest-20261231T094413Z`. The second, `loadtest-20261231T095544Z`, is the one its calculation is judged on.
 
 **Two runs at 200 a second,** `loadtest-20261231T173508Z` for 15 seconds and `loadtest-20261231T175536Z` for 20 minutes. The lab keeps FlowTime's reports on them.
 
