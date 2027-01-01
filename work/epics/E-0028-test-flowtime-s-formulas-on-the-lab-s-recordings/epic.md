@@ -37,7 +37,7 @@ Find out whether FlowTime's formulas explain what a real system did, before the 
 ## Success criteria
 
 - [ ] The calculated wait under a CPU limit matches the made-up service's, within the bounds of `rewrite/spec.md`, step A2. Missed on 2026-12-30; `M-0076` says by how much.
-- [ ] `rewrite/spec.md` records the lab's result against the mark, with its largest differences.
+- [x] `rewrite/spec.md` records the lab's result against the mark, with its largest differences.
 
 ## Open questions
 
