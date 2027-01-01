@@ -154,7 +154,7 @@ Nothing changes for users of FlowTime. In `rewrite/premise-check`, `ramp.py` lea
 
 ## Validation
 
-**The formula passes at the receiver and misses at storage.** At storage the simulation misses too. By the rule at the end of step A3, B3 uses the formula and shows it with this error, and predictions that rest on the wait under a CPU limit are held back.
+**The formula passes at the receiver and misses at storage.** At storage the simulation misses too, so by the table in Design notes the lab does something there that neither knows. By the rule at the end of step A3, B3 uses the formula and shows it with this error, and predictions that rest on the wait under a CPU limit are held back.
 
 The one run was made on 2027-01-01 at 15:12 UTC, at FlowTime commit `354a412f`, with Python 3.12.16 in this repository's devcontainer. It ended without an error, so nothing was repaired. From `rewrite/premise-check`, with the recordings in the lab's shared folder:
 
@@ -174,9 +174,9 @@ The time per request in ms, over the judged slices of each load:
 
 | Requests a second | 10 | 20 | 40 | 60 | 80 | 90 | 100 |
 |---|---|---|---|---|---|---|---|
-| Receiver, recorded | 2.19 | 1.98 | 2.06 | 2.22 | 2.55 | 2.46 | 3.39 |
+| Receiver, recorded | 2.19 | 1.98 | 2.06 | 2.22 | 2.55 | 2.46 | 3.40 |
 | Receiver, formula | 2.12 | 2.12 | 2.12 | 2.12 | 2.17 | 2.32 | 2.92 |
-| Storage, recorded | 2.05 | 1.68 | 1.92 | 1.97 | 2.50 | 2.40 | 2.96 |
+| Storage, recorded | 2.05 | 1.67 | 1.92 | 1.96 | 2.50 | 2.40 | 2.96 |
 | Storage, formula | 1.96 | 1.96 | 1.96 | 1.96 | 1.97 | 2.00 | 2.10 |
 
 The largest differences, in ms a request; the second counts from the recording's start:
@@ -192,12 +192,21 @@ The largest differences, in ms a request; the second counts from the recording's
 
 **How often the limit stopped the services,** by the container's count: the receiver in 100 of 4,222 periods, storage in 51 of 4,190 and encryption in 3 of 4,169. Nearly all of it was from 80 requests a second up.
 
+**The checks at closing** (2027-01-01, same devcontainer): all tests pass, run in parts side by side, with those that need a browser run in Chromium. `uv run ruff check`, `uv run ruff format --check` and `uv run ty check` find nothing, and `aiwf check` has no errors.
+
 ### Looked at afterwards
 
 These were measured after the result was known, by scripts that aren't kept. They don't change it.
 
-- **Storage needed more CPU per request than in the first recording:** 1.514 ms against 1.417, which is 7% more. For the receiver it was 1.602 against 1.559, 3% more. With storage's own 1.514 ms, the simulation passes there, 0.293 ms against a mark of 0.367. The formula ends up on the mark: 0.364 ms against 0.367, and 0.387 against 0.380 if the time without waiting is also its own. So a good part of the miss comes from taking the CPU per request from another recording. Why it differs between two recordings of the same setup is not known.
-- **The worst slices hold short bursts.** In the slices at 330, 420 and 470 seconds, one half second holds the largest part of the extra time, and it is the same one at the receiver and at storage. What causes them is not known.
+- **Storage needed more CPU per request than in the first recording:** 1.514 ms against 1.417, which is 7% more. For the receiver it was 1.602 against 1.559, 3% more. Why it differs between two recordings of the same setup is not known. With each service's own value in place of the learned one (400 runs):
+
+  | | Mark | Formula | Simulation, told the numbers |
+  |---|---|---|---|
+  | Receiver | 0.465 | 0.227, pass | 0.378, pass |
+  | Storage | 0.360 | 0.364, fail | 0.298, pass |
+
+  So this explains part of storage's miss: the formula's error falls from 0.464 to 0.364 ms. The mark also gets easier, because more work per request leaves more to chance. At the receiver the simulation gets worse.
+- **The worst slices hold short bursts.** In the slices at 330, 420 and 470 seconds, a single second holds about half or more of the time that requests took beyond the slice's median. It is the same second at the receiver and at storage: from 330.5, 427.5 and 470.5. What causes them is not known.
 
 ## Deferrals
 
@@ -205,4 +214,7 @@ These were measured after the result was known, by scripts that aren't kept. The
 
 ## Reviewer notes
 
-- (none)
+- **What this asks of later changes:** one thing. Step B6 of the rewrite waits until the cause of storage's miss is known or a replay in B4 passes the mark. `rewrite/spec.md` holds that rule in step B6. Whoever meets either condition takes it out.
+- A recording whose CPU limit changes while there is work stops the program with Python's own message. The lab's limits are fixed, so there is no message of its own for it.
+- A service that stops the program keeps the results of those after it from being printed. A run is repeated after a repair, so nothing is lost by that.
+- The scripts behind "Looked at afterwards" aren't kept. They explain this result and nothing uses them again.
