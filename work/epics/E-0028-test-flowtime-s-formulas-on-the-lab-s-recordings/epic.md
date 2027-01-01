@@ -10,9 +10,9 @@ Find out whether FlowTime's formulas explain what a real system did, before the 
 ## Context
 
 - `rewrite/spec.md`, Stage A, steps A2 and A3, is the plan this epic carries out. Step A3 holds the pass mark; the milestones cite it rather than restating it.
-- `E-0027` shows what happened, without formulas. This epic prepares what comes after showing: step B3, where the new engine starts to calculate, waits for its result.
+- `E-0027` shows what happened, without formulas. This epic prepares what comes after showing: its result says how step B3, where the new engine starts to calculate, gets the wait under a CPU limit.
 - The new repository doesn't wait for this epic. It starts once aiwf is ready for it (step B0), with steps B1 and B2, which need no formulas. If this epic isn't finished by then, it moves there.
-- The lab has recorded the same load twice, rising step by step from 10 to 100 requests a second at random moments, with the moment each request arrived: `loadtest-20261231T094413Z`, which the program is built on, and `loadtest-20261231T095544Z`, which is kept for the verdict.
+- The lab has recorded the same load twice, rising step by step from 10 to 100 requests a second at random moments, with the moment each request arrived: `loadtest-20261231T094413Z`, which the program is built on, and `loadtest-20261231T095544Z`, which the verdict comes from.
 
 ## Scope
 
@@ -56,7 +56,7 @@ Find out whether FlowTime's formulas explain what a real system did, before the 
 |---|---|---|
 | The made-up service leaves out something that matters in the real one | med | the lab's replay is the test that decides; its largest differences are listed with the verdict |
 | The result rests on one real system | med | the rewrite's later steps test the formulas on incidents and on a setup never run |
-| The parts of the rewrite's plan that calculate stay unproven until this epic is done | med | steps B1 and B2 use no formulas, and B3 waits for the result |
+| The parts of the rewrite's plan that calculate stay unproven until this epic is done | med | steps B1 and B2 use no formulas, and B3 comes after this epic |
 
 ## Milestones
 
