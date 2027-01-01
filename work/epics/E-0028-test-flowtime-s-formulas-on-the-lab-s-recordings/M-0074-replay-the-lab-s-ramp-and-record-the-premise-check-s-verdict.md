@@ -19,7 +19,7 @@ acs:
     - id: AC-3
       title: The receiver and storage are each judged by step A3's mark
       status: open
-      tdd_phase: red
+      tdd_phase: green
     - id: AC-4
       title: The lab's ramp is replayed and the verdict recorded
       status: open
