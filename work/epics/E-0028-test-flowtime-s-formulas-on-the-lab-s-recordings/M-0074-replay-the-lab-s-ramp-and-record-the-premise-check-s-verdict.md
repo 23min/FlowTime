@@ -60,8 +60,8 @@ Before the second recording is opened, the program is reviewed and committed, an
 
 - Nobody opens the second recording, or reads what the lab measured in it, before the program and its calculated times are committed.
 - After it is opened, the program, what was learned and the mark stay as they are. A defect found then is recorded with the verdict, beside the result as it first came out.
+- If the run stops with an error before it gives a result, only what stopped it is repaired, and it runs again. The calculation, what was learned and the mark stay as they are, and the repair is recorded beside the result.
 - The formula isn't adjusted to the first recording either. That recording gives the two learned values and shows defects in the program.
-- `loadtest-20261227T210758Z` stays closed. This milestone doesn't need it.
 
 ## Design notes
 
@@ -74,11 +74,51 @@ Before the second recording is opened, the program is reviewed and committed, an
   | fails | fails | The lab does something that neither knows |
   | passes | fails | Probably luck, and not counted as proof |
 
-- **Even a perfect calculation can miss by chance.** `rewrite/evidence/measurements/cpu-limit/mark.py` says how often, for this load and these services. Its shares are recorded here together with the calculated times.
+  What they mean for the rewrite is in `rewrite/spec.md`, at the end of step A3. There, only the simulation that is told no more than the formula counts.
+
+- **Even a perfect calculation can miss by chance.** `rewrite/evidence/measurements/cpu-limit/mark.py` says how often, for this load and these services; its shares are under Calculated beforehand.
 - **The lab's requests come more evenly than by chance.** Each is held back by 0 to 2 seconds from an even schedule. At 100 a second that makes the simulated waits 20 to 25% shorter (2026-12-31). The formula's waits are too short anyway, so this helps it a little.
-- **The result at 100 a second depends heavily on the CPU per request.** For the receiver, 3% more turns a calculated wait of 0.84 ms into 1.48 ms, and 3% less into 0.47 ms (2026-12-31, first recording).
+- **The result at 100 a second depends heavily on the CPU per request.** For the receiver, 3% more makes the calculated wait about 75% longer, and 3% less makes it about 45% shorter (2026-12-31, first recording).
 - **The spread of the work stays 0.5 of its average,** as `M-0076` measured it.
-- **How often the lab's services were stopped by their limit** is recorded beside the result, from the kubelet's own count. It is saved once a minute, so it is a rough check and not part of the mark.
+- **How often the lab's services were stopped by their limit** is recorded beside the result, from the kubelet's own count. It is saved once a minute and covers the container's limit, not the pod's, so it is a rough check and not part of the mark.
+- **The lab has a second limit that the program doesn't know.** Each pod has one of its own beside its container's, and Linux stops the container when either is used up. A simulation with both, tried once on the first recording, makes the receiver wait 2.02 ms a request at 100 a second. With one limit it is 1.13 ms, and the recording has 1.04 ms. For storage it is 0.59 ms with both and 0.34 ms with one, against 0.73 ms recorded (2026-12-31, a script that isn't kept). So the second limit alone doesn't explain the difference, and a pass can be partly luck.
+
+### Calculated beforehand
+
+From the first recording, `loadtest-20261231T094413Z`, on 2027-01-01. Encryption is listed, not judged.
+
+| | Time without waiting | CPU per request | Share of the limit at 100 a second |
+|---|---|---|---|
+| Receiver | 2.118 ms | 1.559 ms | 78% |
+| Storage | 1.960 ms | 1.417 ms | 71% |
+| Encryption | 1.601 ms | 1.184 ms | 59% |
+
+The time per request in ms, for a minute at each load with the requests at random moments. The simulation is the made-up service, told only the numbers, and is the average of 100 runs:
+
+| Requests a second | 10 | 20 | 40 | 60 | 80 | 90 | 100 |
+|---|---|---|---|---|---|---|---|
+| Receiver, formula | 2.12 | 2.12 | 2.12 | 2.12 | 2.17 | 2.32 | 2.96 |
+| Receiver, simulation | 2.12 | 2.12 | 2.12 | 2.16 | 2.32 | 2.69 | 3.65 |
+| Storage, formula | 1.96 | 1.96 | 1.96 | 1.96 | 1.97 | 2.00 | 2.10 |
+| Storage, simulation | 1.96 | 1.96 | 1.96 | 1.97 | 2.04 | 2.15 | 2.42 |
+| Encryption, formula | 1.60 | 1.60 | 1.60 | 1.60 | 1.60 | 1.60 | 1.61 |
+| Encryption, simulation | 1.60 | 1.60 | 1.60 | 1.60 | 1.61 | 1.62 | 1.66 |
+
+How the same program does on the first recording itself, average error in ms a request. This is a trial: what it learned comes from the same recording.
+
+| | Simple guess | Perfect model | Mark | Formula | Simulation, told the numbers | Simulation, told the moments |
+|---|---|---|---|---|---|---|
+| Receiver | 0.426 | 0.296 | 0.361 | 0.225, pass | 0.261, pass | 0.240, pass |
+| Storage | 0.266 | 0.109 | 0.187 | 0.233, fail | 0.187, pass | 0.198, fail |
+
+How often each result would come out if the lab did exactly what the made-up service does (`mark.py`, 200 made-up recordings):
+
+| | Pass | Fail | Untested |
+|---|---|---|---|
+| Receiver, formula | 97.5% | 0% | 2.5% |
+| Receiver, simulation | 96% | 1.5% | 2.5% |
+| Storage, formula | 82.5% | 11% | 6.5% |
+| Storage, simulation | 90.5% | 3% | 6.5% |
 
 ## Surfaces touched
 
@@ -107,7 +147,7 @@ Before the second recording is opened, the program is reviewed and committed, an
 
 ## Decisions made during implementation
 
-- (none)
+- **That some requests need more work than others counts as chance** (2027-01-01, decided after the trial on the first recording). No model can know it for a single slice, so a perfect model misses it too. It makes the mark easier: 0.361 ms instead of 0.355 for the receiver, and 0.187 instead of 0.181 for storage. In the trial it changes no result of the formula. Storage's simulation, told the numbers, passes instead of failing.
 
 ## Validation
 
