@@ -56,6 +56,24 @@ Places with the same name under `shares` draw on the same servers. Each one's `s
 
 `item`, `place`, `arrived`, `started`, `ended`, `outcome` (finished, failed, left or open), and where known `kind`, `server` and `parent`. A piece of work keeps the same `item` at every place, so it can be followed from start to finish. A visit that hasn't ended when the recording does is `open` and has no `ended`; it counts in `arrived` and `inside`. When the visits are all the work there was, slices are built from them by code every translator shares. Visits are kept because slices don't show how much the time per piece varies, which waiting depends on.
 
+## Events: what else happened, and when, if the source says
+
+The first question in an incident is often what changed just before it: a new version went live, a shift changed, a scanner broke down.
+
+| Column | Meaning |
+| --- | --- |
+| `start` | When it happened or began |
+| `ended` | When it was over, if it lasted a while and the source says so |
+| `place` | The place or group it concerns. Empty if the source doesn't name one |
+| `what` | What happened, in the source's own words |
+
+- **Events are shown, and nothing is calculated from them.** FlowTime gives `what` no meaning, so a source can name anything there.
+- **An event is not a cause.** FlowTime says that it happened then, and the reader judges whether it matters.
+- **No events means that the source doesn't say,** not that nothing happened.
+- **The table holds only what the source says.** What FlowTime finds itself, such as a place where work stood still, isn't written here.
+
+The shop's recording has one: the moment its fault was caused, in `inject_time.txt`. No program reads this table yet.
+
 ## When only some of the work was traced
 
 Many systems keep a small share of their traces, such as 1 in 200, while their metrics still count every request. A recording therefore says what its visits are, in `visits_are`, and which share was kept, in `share_kept`, if that is known:
