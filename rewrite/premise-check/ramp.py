@@ -23,12 +23,10 @@ from tables import Links, Places, Recording, Slice, calls_to, each, less
 CORES = 6  # of the lab's machine
 SPREAD = 0.5  # the standard deviation of a request's work, as a share of its average (M-0076)
 JUDGED, LISTED = ("receiver", "storage"), ("encryption",)
-RUNS = 400  # random recordings show what is chance; with this many, another set moves the mark by under 1%
+RUNS = 400  # random recordings show what is chance; with this many, another set moves the mark by up to 2%
 MORE, LESS = ", with 3% more CPU a request", ", with 3% less CPU a request"
 SHARES = {"": 1, MORE: 1.03, LESS: 0.97}
 HEADER = "  second  a second   recorded   calculated   difference, in ms a request"
-
-type Tables = tuple[Recording, Places, Links]
 
 
 @dataclass(frozen=True)
@@ -74,14 +72,6 @@ def learn(places: Places, links: Links, place: str) -> Learned:
     return Learned(time / calm, work / rushed)
 
 
-def limit_of(rows: Sequence[Slice]) -> float:
-    """The CPU cores that a service may use."""
-    [*limits] = {row.servers for row in rows if row.servers is not None}
-    if len(limits) != 1:
-        raise ValueError(f"one CPU limit is needed, and the recording has {sorted(limits)}")
-    return limits[0]
-
-
 def calculate(arrived: Sequence[int], seconds: float, learned: Learned, limit: float) -> list[float]:
     """Each slice's time by the formula, with the work left over carried from slice to slice."""
     state, times = [1.0], []
@@ -111,12 +101,13 @@ def moments(recording: Recording, place: str) -> list[float]:
 def play(
     came: Sequence[float], count: int, seconds: float, learned: Learned, limit: float, run: int
 ) -> list[float]:
-    """Each slice's time by the made-up service, for requests that come at the given moments."""
+    """Each slice's time by the made-up service, for requests that come at the given moments.
+    A request that needs more work than the average takes that much longer."""
     rng = random.Random(f"work of run {run}")
     works = [rng.gammavariate(1 / SPREAD**2, learned.work * SPREAD**2) for _ in came]
     times = [0.0] * count
-    for moment, work, ended in zip(came, works, serve(came, works, limit, CORES), strict=True):
-        times[int(moment // seconds)] += learned.unhindered + ended - moment - work
+    for moment, ended in zip(came, serve(came, works, limit, CORES), strict=True):
+        times[int(moment // seconds)] += learned.unhindered + ended - moment - learned.work
     return times
 
 
@@ -139,30 +130,23 @@ def compare(
 ) -> Comparison:
     """`came` holds the moments at which the requests came, from the recording's start."""
     rows = places[place]
-    count, seconds, limit = len(rows), rows[0].seconds, limit_of(rows)
+    count, seconds = len(rows), rows[0].seconds
+    [limit] = {row.servers for row in rows if row.arrived and row.servers is not None}  # one, or it stops
     arrived = [row.arrived for row in rows]
     near = [i for i in whole(rows) if 0.9 <= arrived[i] / seconds * learned.work / limit <= 1.1]
     judged = [n if i in whole(rows) and i not in near else 0 for i, n in enumerate(arrived)]
     real = [
-        None if t is None else t * n for t, n in zip(own_time(places, links, place), arrived, strict=True)
+        None if time is None or row.servers is None else time * row.arrived
+        for time, row in zip(own_time(places, links, place), rows, strict=True)
     ]
     guess = [n * learned.unhindered for n in arrived]
     times = calculate(arrived, seconds, learned, limit)
     numbers = [play(scatter(arrived, seconds, r), count, seconds, learned, limit, r) for r in range(runs)]
-    exact = [play(came, count, seconds, learned, limit, r) for r in range(runs)]
-
-    def against_the_mark(computed: Sequence[float]) -> Judgement:
-        return judge(judged, real, guess, computed, played=numbers)
-
-    return Comparison(
-        arrived,
-        real,
-        times,
-        near,
-        formula=against_the_mark(times),
-        by_numbers=against_the_mark([fmean(runs_of_one) for runs_of_one in zip(*numbers, strict=True)]),
-        by_moments=against_the_mark([fmean(runs_of_one) for runs_of_one in zip(*exact, strict=True)]),
-    )
+    inside = [moment for moment in came if 0 <= moment < count * seconds]
+    exact = [play(inside, count, seconds, learned, limit, r) for r in range(runs)]
+    simulated = ([fmean(slice) for slice in zip(*played, strict=True)] for played in (numbers, exact))
+    judgements = [judge(judged, real, guess, computed, played=numbers) for computed in (times, *simulated)]
+    return Comparison(arrived, real, times, near, *judgements)
 
 
 def error(one: Judgement) -> str:
@@ -173,7 +157,7 @@ def error(one: Judgement) -> str:
     )
 
 
-def report(learned_from: Tables, calculated: Tables, runs: int) -> Iterator[str]:
+def report(learned_from: lab.Tables, calculated: lab.Tables, runs: int) -> Iterator[str]:
     """What the calculation makes of each service in the second recording, having learned from the first."""
     _, first, first_links = learned_from
     recording, places, links = calculated
@@ -209,7 +193,7 @@ def report(learned_from: Tables, calculated: Tables, runs: int) -> Iterator[str]
         near = f", from second {', '.join(f'{i * seconds:g}' for i in one.near)}" if one.near else ""
         yield (
             f"  not judged: {len(one.near)} too near the limit{near}; "
-            f"{one.formula.left_out} with an unknown time"
+            f"{one.formula.left_out} with an unknown value"
         )
         yield HEADER
         rows = []
@@ -220,13 +204,17 @@ def report(learned_from: Tables, calculated: Tables, runs: int) -> Iterator[str]
             yield f"  {second:6g} {rate:10.1f} {real:10.2f} {computed:12.2f} {difference:12.2f}"
 
 
-def tables(folder: Path) -> Tables:
-    recording = lab.read(folder)
-    places = recording.places(lab.SECONDS)
-    lab.add_cpu(places, folder)
-    return recording, places, recording.links(lab.SECONDS)
+def main(first: Path, second: Path, runs: int) -> None:
+    print(f"learned from {first.name}")
+    learned_from = lab.tables(first)
+    lab.compare(learned_from[0], first)
+    print(f"calculated for {second.name}")
+    calculated = lab.tables(second)
+    lab.compare(calculated[0], second)
+    print("only the formula's result counts; seconds count from the recording's start")
+    for line in report(learned_from, calculated, runs):
+        print(line)
 
 
 if __name__ == "__main__":
-    for line in report(tables(Path(sys.argv[1])), tables(Path(sys.argv[2])), RUNS):
-        print(line)
+    main(Path(sys.argv[1]), Path(sys.argv[2]), RUNS)

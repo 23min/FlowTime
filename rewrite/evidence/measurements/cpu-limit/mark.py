@@ -4,8 +4,8 @@ uv run ../evidence/measurements/cpu-limit/mark.py      (from rewrite/premise-che
 
 The recordings are made up, with the lab's load: a minute each at 10 to 100 requests a second, spread evenly,
 each request then held back by 0 to 2 seconds. made_up.py serves them with the lab's CPU limit, and the CPU
-time per request is that of the recording loadtest-20261231T094413Z. Times are waits only, so the simple guess
-is that nothing waits. What is learned is taken to be exactly right.
+time per request is that of the recording loadtest-20261231T094413Z. Times leave out what an average request
+takes when nothing waits, so the simple guess is 0. What is learned is taken to be exactly right.
 """
 
 import random

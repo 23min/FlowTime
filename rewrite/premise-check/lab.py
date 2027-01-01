@@ -16,9 +16,10 @@ from functools import reduce
 from itertools import pairwise
 from pathlib import Path
 
-from tables import Outcome, Places, Recording, add, less, write
+from tables import Links, Outcome, Places, Recording, add, less, write
 from traces import Span, visits_and_calls
 
+type Tables = tuple[Recording, Places, Links]
 type Samples = list[tuple[float, float]]  # moments, and what was counted by then
 
 SECONDS = 10  # the length of a slice
@@ -156,12 +157,17 @@ def read(folder: Path) -> Recording:
     return Recording(*visits_and_calls(spans(folder)), *period(folder))
 
 
-def main(folder: Path, out: Path) -> None:
+def tables(folder: Path) -> Tables:
     recording = read(folder)
-    compare(recording, folder)
     places = recording.places(SECONDS)
     add_cpu(places, folder)
-    write(places, recording.links(SECONDS), out)
+    return recording, places, recording.links(SECONDS)
+
+
+def main(folder: Path, out: Path) -> None:
+    recording, places, links = tables(folder)
+    compare(recording, folder)
+    write(places, links, out)
 
 
 if __name__ == "__main__":
