@@ -1,7 +1,7 @@
 # FlowTime — Features for Telemetry-Based Analysis
 
 **Status:** Proposed — exploration only; nothing described here is implemented.
-**Date:** 2026-10-17, revised 2026-10-18, 2026-12-14, 2026-12-15 and 2026-12-26
+**Date:** 2026-10-17, revised 2026-10-18, 2026-12-14, 2026-12-15, 2026-12-26 and 2027-01-01
 
 FlowTime's flow model is the right abstraction for analysing a distributed system from its telemetry; seven features would turn it from a modeling tool into an analysis tool, and the first two matter most: building models from telemetry, and making the gaps between model and telemetry the main object of analysis. Its first use is explaining what happened in an incident; predictions follow, and only where the evidence reaches.
 
@@ -163,13 +163,13 @@ Metrics say how busy each service is but not who calls whom; distributed traces 
 
 ## What FlowTime should not do
 
-These features keep FlowTime's existing guardrails; none of them needs individual requests, entity tracking or a general modeling lab.
+These features keep FlowTime's existing guardrails, with one change: FlowTime may simulate single pieces of work, but only to calculate (the seeded rewrite's decision 17).
 
-- **No per-request simulation or item tracking.** The guardrail in the whitepaper ("Stay Flow-First (No DES)") stands; F3's timeouts, blocking calls and modes are all recurrences over bins. A discrete-event simulation exists only as test tooling outside the product: the seeded rewrite's validation suite.
+- **No simulation where something was measured.** A recording is shown as it was counted. A simulation only answers a what-if or estimates what the recording doesn't say, and its result is marked as calculated. The whitepaper's guardrail ("Stay Flow-First (No DES)") holds for everything else: F3's timeouts, blocking calls and modes are recurrences over bins. The seeded rewrite's validation suite stays outside the product.
 - **No observability platform.** Storage, dashboards, alerting and raw log ingestion belong to existing tools; FlowTime reads their aggregated series through adapters.
 - **No tails from averages alone.** Measured percentiles are shown as observed (F4). Modeled percentiles come only from the variability estimates, once each queue's spread is tracked, and only after the simulation suite has judged them.
 - **No generic anomaly detection.** Observability tools already have it. FlowTime's own kind is "the flow doesn't add up here" (F2).
-- **No process mining of individual cases.** Event logs are a source of aggregated flows only; tracking cases would bring per-item simulation in through the back door.
+- **No process mining.** FlowTime shows how work flowed, how long a piece took from start to finish and which pieces are stuck. Finding every variant of a process, and checking cases against a prescribed one, belong to process mining tools.
 - **No general modeling lab.** Modes (F3) borrow one Ptolemy idea; the rest stays outside, as the Ptolemy design note already concludes.
 
 ## Order of work
