@@ -145,11 +145,58 @@ How often each result would come out if the lab did exactly what the made-up ser
 
 ## Release note
 
+Nothing changes for users of FlowTime. In `rewrite/premise-check`, `ramp.py` learns what a service is like from one of the lab's recordings, calculates its times in another and judges them.
+
 ## Decisions made during implementation
 
 - **That some requests need more work than others counts as chance** (2027-01-01, decided after the trial on the first recording). No model can know it for a single slice, so a perfect model misses it too. It makes the mark easier: 0.361 ms instead of 0.355 for the receiver, and 0.187 instead of 0.181 for storage. In the trial it changes no result of the formula. Storage's simulation, told the numbers, passes instead of failing.
 
 ## Validation
+
+**The formula passes at the receiver and misses at storage.** At storage the simulation misses too. By the rule at the end of step A3, B3 uses the formula and shows it with this error, and predictions that rest on the wait under a CPU limit are held back.
+
+The one run was made on 2027-01-01 at 15:12 UTC, at FlowTime commit `354a412f`, with Python 3.12.16 in this repository's devcontainer. It ended without an error, so nothing was repaired. From `rewrite/premise-check`, with the recordings in the lab's shared folder:
+
+    uv run ramp.py loadtest-20261231T094413Z loadtest-20261231T095544Z
+
+Average error in ms a request:
+
+| | Simple guess | Perfect model | Mark | Formula | Simulation, told the numbers | Simulation, told the moments |
+|---|---|---|---|---|---|---|
+| Receiver | 0.519 | 0.292 | 0.406 | 0.282, **pass** | 0.237, pass | 0.251, pass |
+| Storage | 0.509 | 0.110 | 0.310 | 0.464, **fail** | 0.353, fail | 0.371, fail |
+| Encryption, not judged | 0.209 | 0.031 | 0.120 | 0.207 | 0.189 | 0.182 |
+
+With 3% more CPU per request the formula's results stay the same. With 3% less, the receiver misses as well: 0.374 ms against a mark of 0.364. No slice was too near the limit to judge, and none had an unknown value.
+
+The time per request in ms, over the judged slices of each load:
+
+| Requests a second | 10 | 20 | 40 | 60 | 80 | 90 | 100 |
+|---|---|---|---|---|---|---|---|
+| Receiver, recorded | 2.19 | 1.98 | 2.06 | 2.22 | 2.55 | 2.46 | 3.39 |
+| Receiver, formula | 2.12 | 2.12 | 2.12 | 2.12 | 2.17 | 2.32 | 2.92 |
+| Storage, recorded | 2.05 | 1.68 | 1.92 | 1.97 | 2.50 | 2.40 | 2.96 |
+| Storage, formula | 1.96 | 1.96 | 1.96 | 1.96 | 1.97 | 2.00 | 2.10 |
+
+The largest differences, in ms a request; the second counts from the recording's start:
+
+| | Second | Requests a second | Recorded | Formula | Difference |
+|---|---|---|---|---|---|
+| Receiver | 330 | 80.6 | 3.68 | 2.17 | -1.51 |
+| | 420 | 96.8 | 3.54 | 2.64 | -0.90 |
+| | 430 | 100.8 | 3.93 | 3.06 | -0.86 |
+| Storage | 420 | 96.7 | 4.02 | 2.05 | -1.97 |
+| | 330 | 80.6 | 3.79 | 1.97 | -1.82 |
+| | 470 | 99.5 | 3.25 | 2.10 | -1.15 |
+
+**How often the limit stopped the services,** by the container's count: the receiver in 100 of 4,222 periods, storage in 51 of 4,190 and encryption in 3 of 4,169. Nearly all of it was from 80 requests a second up.
+
+### Looked at afterwards
+
+These were measured after the result was known, by scripts that aren't kept. They don't change it.
+
+- **Storage needed more CPU per request than in the first recording:** 1.514 ms against 1.417, which is 7% more. For the receiver it was 1.602 against 1.559, 3% more. With storage's own 1.514 ms, the simulation passes there, 0.293 ms against a mark of 0.367. The formula ends up on the mark: 0.364 ms against 0.367, and 0.387 against 0.380 if the time without waiting is also its own. So a good part of the miss comes from taking the CPU per request from another recording. Why it differs between two recordings of the same setup is not known.
+- **The worst slices hold short bursts.** In the slices at 330, 420 and 470 seconds, one half second holds the largest part of the extra time, and it is the same one at the receiver and at storage. What causes them is not known.
 
 ## Deferrals
 
