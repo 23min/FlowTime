@@ -1,13 +1,13 @@
 # FlowTime Seeded Rewrite
 
 **Status:** Decided direction, being specified. Nothing described here is built, and the new repository does not exist yet.
-**Date:** 2026-10-17, revised 2026-10-18, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-23, 2026-12-25, 2026-12-26 and 2026-12-31
+**Date:** 2026-10-17, revised 2026-10-18, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-23, 2026-12-25, 2026-12-26, 2026-12-31 and 2027-01-01
 
 FlowTime restarts in a new repository, seeded with the parts of today's Rust engine that work and checked against a new oracle built from the concept spec and from queueing theory. The C# engine, both .NET services, the Blazor UI and the existing planning prose stay behind in this repository, which is archived read-only.
 
 ## Decisions
 
-Decisions 1 to 14 were made on 2026-10-17, decisions 15 and 16 on 2026-10-18; decision 2 was revised on 2026-12-13, decisions 2 and 4 on 2026-12-14, decision 16 on 2026-12-26, and decision 9 on 2026-12-31.
+Decisions 1 to 14 were made on 2026-10-17, decisions 15 and 16 on 2026-10-18; decision 2 was revised on 2026-12-13, decisions 2 and 4 on 2026-12-14, decision 16 on 2026-12-26, decision 9 on 2026-12-31, and decision 11 on 2027-01-01. Decisions 17 and 18 were made on 2027-01-01.
 
 | # | Question | Decision |
 | --- | --- | --- |
@@ -21,12 +21,14 @@ Decisions 1 to 14 were made on 2026-10-17, decisions 15 and 16 on 2026-10-18; de
 | 8 | Parameters | Each parameter declares its class, value or structural, and a check confirms its uses match |
 | 9 | The UI | From step B2, one page that `flowtime` serves: it lists the recordings in the library and draws the one you choose. The full UI is decided once the session contract exists (direction H) |
 | 10 | The oracle | Closed forms per concept as the main oracle, laws every model obeys, and one reference evaluator for combinations; the C# engine is a second opinion, never a gate |
-| 11 | Validation | A small discrete-event simulation suite, run on demand, never a gate |
+| 11 | Validation | A small discrete-event simulation suite, run on demand, never a gate. It also judges FlowTime's own simulation (decision 17) |
 | 12 | The oracle's language | Python, importing nothing from the engine |
 | 13 | Randomness below capacity | Variability is part of the model language; per-bin waiting estimates from standard formulas first, built so that tracking each queue's spread can follow |
 | 14 | What describes a service | Its servers and its service time per request type; its capacity follows from them, and a request's time at the service is its service time plus its wait |
 | 15 | How ambitious the core is | Shaped from the start for components that carry state and mechanisms; built one concept at a time, the service first, and each further mechanism added when an incident needs it |
 | 16 | What comes first | What happened in a real incident, shown on one page from its recording, without a model; then a model derived from telemetry that explains what happened; then predictions, only where that evidence reaches. Templates and the full UI follow later (Order of work) |
+| 17 | How a what-if is calculated | A formula gives a quick estimate at once; a simulation that follows each piece of work then gives the better answer, in the background. FlowTime simulates only to calculate, and marks the result as calculated |
+| 18 | How fast showing is | Showing what was measured never waits for a calculation: a recording opens within 1 second and a step of the time slider takes at most 0.1 second, also for a whole day |
 
 ## Why a seeded restart
 
@@ -56,6 +58,22 @@ One Cargo workspace. A pure core holds the essence; three libraries sit above it
 The template is lowered once; the model is compiled once; analysis and the UI session re-evaluate the same plan with different constants.
 
 ![A template and its parameter values are lowered to a model in which every series is declared once, then validated, compiled to a plan with a parameter table, and evaluated bin by bin. The result goes to a stored run folder, to the UI's live session, or to an analysis loop that re-evaluates the same plan without recompiling. A dashed amber arrow carries diagnostics from validation back to the template line and parameter.](spec/2-one-run.svg)
+
+## Showing and calculating
+
+Showing what was measured and calculating what would have happened are kept apart, so that showing is always fast.
+
+| What you do | What FlowTime does |
+| --- | --- |
+| Open a recording, or move through its time | Shows what was measured; nothing is calculated |
+| Move a setting, such as the number of doctors in a clinic | Shows a formula's quick estimate while the setting moves |
+| Let go of the setting | Simulates in the background, one piece of work after another, and then replaces the estimate |
+
+- **A long period is shown in longer slices.** The shorter ones are loaded when you zoom in.
+- **A calculated value is marked as one,** and as an estimate or a simulation. A simulation can also estimate what a recording doesn't say. The recording keeps its gap, and the estimate stands beside it.
+- **The same question gives the same answer.** The simulation's random numbers start from a fixed seed. A simulated number has no formula to show, so opening one shows what went in, the settings that were changed and the seed.
+- **A what-if is saved like a recording,** in the same tables and in the library. Its note names the recording it starts from, every setting that was changed, how it was calculated and the seed.
+- **FlowTime's simulation is part of the Rust engine.** It is built with the first what-ifs (direction G), or in B3 if A3's result asks for it. The simulation suite (decision 11) is Python, written separately, and judges it. Both can share a mistake, so recordings have the last word.
 
 ## The model language
 
@@ -352,9 +370,11 @@ The design rests on the claims below. Some are settled by measurement; the other
 | The wait under a CPU limit follows from the load, the limit and the work per request | Not measured; A2's first formula overstates it several times over | A2, against a made-up service |
 | A model derived from a run's telemetry explains the run | Partly, on a bank's phone calls: waits and give-ups grow with load, but the computed waits are too short below the agents' capacity and too long beyond it (Measurements) | A3, the premise check (a replay of the lab on a recording nobody has opened, against a mark fixed first); B4 (a derived replay); B6 (a prediction for a setup never run) |
 | Following the work shows where an incident loses its time, without a model | Yes, on one incident with a known cause: after the fault, callers of the delayed catalogue lose 203 ms a call instead of 2.6, and no other place whose loss is known loses over 1 ms a call more. Three places keep no records, and their callers wait at most 0.1 ms longer than before (`premise-check/shop.py` and the `links.csv` it writes, 2026-12-26) | A1's page, for a reader who doesn't know the shop |
-| The approach carries beyond one small synchronous system | Not measured; B3's paper systems check only that the state layout fits | D and E |
+| The approach carries beyond one small synchronous system | Not measured; B3's paper systems check only that the state layout fits | A4, for showing; D and E, for calculating |
 | Tracking each queue's spread gives usable approximate percentiles | Not measured | Once decision 13's spread tracking exists, judged by the simulation suite (telemetry-analysis F4) |
 | A day at steps of a second or less, for dozens of components, runs fast enough | Not measured | When a need arises (Future directions) |
+| A whole day opens within 1 second, and a step of the time slider takes at most 0.1 second | Not yet. With a recording of 24 minutes repeated 60 times (8,640 slices, 7 places), A1's page opens in 0.8 seconds and takes 0.27 per step; the page with the drawings takes 1.8 and 0.09 (headless Chromium, one run, 2027-01-01) | B2 |
+| A simulation is fast enough to run when a setting is let go | Partly: 10 minutes of one made-up service take 0.8 seconds at 80 requests a second and 1.6 at 130 (Python, one run, 2027-01-01). Several services and heavier traffic are not measured | The first what-ifs (direction G) |
 
 ## Order of work
 
@@ -381,9 +401,25 @@ Needs no new repository. A1 shows what happened in a real incident. A2 and A3 as
    - **Slices near the limit.** Between 90% and 110% of the limit a small error in the load changes the wait many times over, so these slices are listed and not judged.
 
    The real and the computed values are listed side by side, largest difference first.
-   *Done when* the result is recorded against the mark, with its largest differences. A miss is a finding: it says what the model lacks or what the recording doesn't tell, and B3, where the model starts in the new repository, takes it up first.
+   *Done when* the result is recorded against the mark, with its largest differences. A miss is a finding: it says what the model lacks or what the recording doesn't tell.
+
+   **What the result means for B3** is fixed before the judged recording is opened. The lab's test covers one thing, the wait under a CPU limit, so its result only decides whether that calculation is good enough to use. It doesn't change how FlowTime calculates anything else, and every recording can be shown whatever the result.
+   - **The formula passes at both the receiver and storage.** B3 uses it.
+   - **The formula misses at either, or either is untested.** B3 uses it for the quick estimate, shown with the error measured here. The final answer comes from a simulation of the limit, if A2's made-up service, told only what the formula is told, passes the same mark at both. Otherwise the estimate is also the final answer, and keeps its error.
+   - **Neither passes at both.** Predictions that rest on this wait, B6's among them, are held back until the cause is known or a replay in B4 passes the mark.
+   - **Other waits,** such as for an agent or for a message's turn in a queue, follow decision 13: formulas first.
 
    **A bank's call centre, tried first, is not a pass.** On the calls of January 1999, the wait missed the mark in both halves of the month, for all 25 combinations tried of two settings that had to be chosen; the share of callers who give up passed it for about half of them (Measurements). The computed waits grow with load, as the real ones do, but are too short below the agents' capacity and too long beyond it. The recording doesn't say how many agents were on duty, so that had to be estimated from their calls, and a miss can't be traced to the model or to the estimate. The calls of February 1999 stay unopened. With the agents still unknown they can't settle the question either, but they can show whether a later version comes closer.
+4. **A4 A process outside IT, shown.** In none of the recordings so far is work passed on without anyone waiting for the answer, as most work between people is. A public recording of such a process is translated into the input tables, with what the Python still lacks for it, and A1's page shows it. The candidate is a bank's 13,087 loan applications ([BPI Challenge 2012](https://doi.org/10.4121/uuid:3926db30-f712-4394-aebc-75976070e91f)). Its work items say when they joined a queue, when someone took them and when they were released, so the waits are measured. Calculated waits are not judged: its description doesn't say how many people were available, which is what left the call centre's result open. Its terms ask to name the source, allow non-commercial use only, and ask that 4TU is told of any publication based on it.
+   Three things that other sources will have too are settled here, and written down in `input-tables.md`:
+   - **Opening hours.** Nights and weekends are not waiting for a person who is at work.
+   - **Waiting for the customer.** The recording doesn't mark it, so the page says that it can't tell this from waiting for the bank.
+   - **Coming back.** An application often returns to the same step. Each return is work of its own there, and still belongs to the same application.
+
+   A loan office is also simulated, with a known number of employees. The waits FlowTime calculates for it are compared with the simulated ones, against a mark that is fixed first. This shows whether the calculation holds for work that is passed on, not whether people work that way.
+
+   A4 is best done before B1, which builds the tables in Rust, but doesn't hold it up; B3 waits for it.
+   *Done when* the tables hold the process without a column made only for it and without an invented value, one application can be followed from start to finish, also where it returns to a step, the page points at the step where work waited most, as counted directly from the source's file, and the result of the simulated office is recorded against its mark.
 
 ### Stage B: the first useful slice
 
@@ -391,17 +427,17 @@ Needs the new repository. B1 and B2 need no model: they follow A1 and come befor
 
 1. **B0 New repository, gate first.** Starts once aiwf ships the fewer-planning-commits path that its E-0100 models (decision 2). Generate the devcontainer with devcontainer-kit (answers below), create the Cargo workspace, run `aiwf init`, install the CUE recipe, and set up the gate (decision 4), with the oracle under its guarded paths. Move `rewrite/` in, with the formula test that is still to come (`E-0028`, its milestones and the code on `M-0076`'s branch), and copy the formula layer: evaluator, plan and expression parser. Tag this repository, point its README and GitHub description to `flowtime2`, and archive it read-only under its name `FlowTime`, so no link to it breaks, keeping it runnable for second opinions.
    *Done when* a failing test, a fixture the schema wrongly accepts, and a builder change to an oracle path each fail the pull request.
-2. **B1 Ingest and flow accounting.** Take a bundle to gold through the three layers, and add it to the library: one reader per file format, with Prometheus's and Elasticsearch's answers first, and one translator per source, with A1's three first. A3's Python translators check these from the oracle side. Balance each place's flow on gold, with no model (telemetry-analysis F1's adapters, F7, F2's first half).
-   *Done when* its gold from each source passes the gold contract and matches A3's to rounding, the lab's links equal its call path (rule 8), and every imbalance is listed and explained.
-3. **B2 Page, telemetry only.** A1's page, grown to any recording in the library. `flowtime` serves it: one page that lists the recordings and draws the gold of the one you choose, with the topology from the data, a time scrubber and per-hop charts, in SVG. The server only reads: it answers which recordings there are and what the gold of one says, and only on the computer it runs on. `flowtime` can also write the page of one recording as a single file that opens without the server, to send to someone.
-   *Done when* a browser test chooses between two recordings and scrubbing moves every view; a recording imported while the server runs is listed after a reload; and the single file shows the same as the page.
+2. **B1 Ingest and flow accounting.** Take a bundle to gold through the three layers, and add it to the library: one reader per file format, with Prometheus's and Elasticsearch's answers first, and one translator per source, with A1's three first. A3's Python translators check these from the oracle side. Balance each place's flow on gold, with no model (telemetry-analysis F1's adapters, F7, F2's first half). Gold follows a piece of work from place to place, also when it isn't finished yet, and says what each place is, which group it belongs to and which places share their servers (`input-tables.md`). A made-up clinic tests this: patients are passed on, one doctor serves two places, and some patients are still waiting when the recording ends.
+   *Done when* its gold from each source passes the gold contract and matches A3's to rounding in the columns A3's has, the clinic's gold shows each patient's whole way and who is still waiting, its shared doctor is counted once, the lab's links equal its call path (rule 8), and every imbalance is listed and explained.
+3. **B2 Page, telemetry only.** A1's page, grown to any recording in the library. `flowtime` serves it: one page that lists the recordings and draws the gold of the one you choose, with the topology from the data, a time scrubber and per-hop charts, in SVG. The server only reads: it answers which recordings there are and what the gold of one says, and only on the computer it runs on. `flowtime` can also write the page of one recording as a single file that opens without the server, to send to someone. The page points at the places where work waits, and not only at those whose own work got slower: in a made-up clinic where one of two doctors leaves, A1's page never points at the doctor, although 58 to 100% of each half hour's waiting that afternoon is there.
+   *Done when* a browser test chooses between two recordings and scrubbing moves every view; a recording imported while the server runs is listed after a reload; the single file shows the same as the page; a whole day opens and scrubs as fast as decision 18 says; and for that clinic the page points at the doctor.
 4. **B3 The service: oracle, then engine.** First the oracle, seeded from A2's program: the concept spec for a service (decisions 13 and 14, rule 8) with its closed forms, laws and 3 to 5 worked examples as oracle files, and the reference evaluator. One discrete-event simulation, configured as one service, as two in series, and as the lab: its services, CPU limits, thread pools and calls in order, and k6 with its cap on virtual users and its request timeout. As the lab it writes input tables and records its true parameters. The C# engine is consulted as a second opinion, and each disagreement is settled in the concept spec. Two systems the lab doesn't have are written in the model language on paper, a message queue between two services and a database connection held through a transaction, to check that the state layout leaves room for queues and held resources. Then the Rust, with each service's state shaped for counts by stage and age so that mechanisms can be added later.
    *Done when* the reference evaluator passes every closed-form property; the simulation as the lab matches the lab's per-hop latencies at its lowest load within 25%, or within 1 ms where the lab's mean is under 4 ms; both paper systems are written, with any change they force recorded in the concept spec; and every closed-form property, law and worked example passes in Rust, the engine agrees with the reference evaluator, and the simulation suite states the concept's accuracy between 70% and 95% load.
 5. **B4 Derive and replay.** Build a model from gold: servers and service times from its quantities, demand from its arrivals. Replay the run and report residuals per hop and bin (F1, F2). The receiver's CPU per request fell from 2.39 ms at 10 to 40 a second (openshift-lab D-0030) to about 1.25 ms at 160 (D-0033), so a service time taken at low load alone puts the knee near half its measured rate; the derivation accounts for that difference.
    The lab exports bundles for three ramps and a jump from idle, repeating D-0033's conditions on the lab as it runs now.
    *Done when* the parameters derived from the simulation's bundles match its true ones and their residuals stay within tolerance; the lab's bundles get residuals reported, largest first; and each of D-0033's three unexplained behaviors (bursts in the receiver's latency, baselines that differ between ramps, more CPU per request after idle) shows as a residual at its time and service, or is recorded as not recurring. Explaining them is not required: each explanation arrives as a mechanism, the way Stage C's do.
-6. **B5 Page, model and telemetry.** Telemetry as dots, the replay as lines, residuals marked.
-   *Done when* a browser test shows a replay beside its telemetry and the largest residual is marked.
+6. **B5 Page, model and telemetry.** Telemetry as dots, the replay as lines, residuals marked. The page also shows two entries of the library beside each other, such as last week and this week, or a recording and a what-if.
+   *Done when* a browser test shows a replay beside its telemetry and the largest residual is marked, and another shows two recordings beside each other.
 7. **B6 First prediction.** Predict a setup of openshift-lab that has never been run, chosen once B5 is done, which changes only what the model already describes: the receiver's CPU limit or its number of copies, for example. The lab's current setup already has a measured knee (openshift-lab D-0033). The prediction states the knee, the order in which hops saturate and the latency at each step of a ramp, and is committed before the ramp runs. The lab needs a way to change CPU limits or copies between runs, which openshift-lab's E-0008 lists as tooling it lacks.
    *Done when* the ramp's result is compared with the committed prediction and the comparison is recorded; a miss names what the model lacks.
 8. **B7 An AI describes the system.** A skill reads openshift-lab's code, manifests and configuration and writes the model, citing the file and line behind each value, then validates, evaluates and revises it against the residuals. A cited value counts as configured, an uncited one as assumed.
@@ -428,9 +464,9 @@ Parallel calls and joins, asynchronous hand-offs and message queues, circuit bre
 
 A note, not a plan. These follow as needs arise, in no fixed order.
 
-- **E More systems:** several request types (classes), a system of a different shape, and production telemetry, where spans are sampled and formats differ.
+- **E More systems:** several request types (classes), a system of a different shape, a system too large for one picture, where a group of places is drawn as one until you open it, and production telemetry, where spans are sampled and formats differ.
 - **F Authoring:** the template language, for systems that don't exist yet, lowered to the model language, with the 12 templates as its acceptance tests once the mechanisms they use exist; and the AI skill grown up.
-- **G Analysis:** uncertainty bands, the coverage map, competing mechanisms, and sweep, sensitivity, goal-seek and optimize.
+- **G Analysis:** what-ifs with a quick estimate and a simulation (decision 17), uncertainty bands, the coverage map, competing mechanisms, and sweep, sensitivity, goal-seek and optimize.
 - **H Interaction:** the engine in the browser for live what-ifs, the animated view, then the rest of the HTTP API, the session and a full UI; what the Svelte UI keeps is decided here (decision 9).
 - **I Live:** telemetry streaming in, the model kept aligned with the present, and projection forward.
 
@@ -473,6 +509,8 @@ Generated by devcontainer-kit.
 - **How B2's browser test runs:** Playwright for Python, as A1's does, or Node.
 - **How B2 shows what is shorter than a slice:** in the lab's capacity run, `loadtest-20261227T214958Z`, one service stopped completely for 0.2 to 0.5 seconds eight times. In A1's page those slices of ten seconds are redder than the ones beside them, and nothing says that work stood still.
 - **What B2 says about the wait before the first service:** a service's record starts when it starts on a request, so the page's start-to-finish time leaves out how long requests waited before that. In the same run, at 160 requests a second, the middle request took 18 ms by the first service's record and 50 ms for its sender.
+- **How often a what-if is simulated for one answer:** one run is one way the day could have gone. Several runs give an average and a spread, and take longer.
+
 ## Measurements
 
 Taken 2026-10-17 on commit 412467e0, in this repository's devcontainer (Linux; .NET SDK 10.0.401 targeting net9.0; cargo 1.98.1; Node 24.21.0). The scripts, and the model files they read, are in `evidence/measurements/`, indexed in `README.md`; entries without a script were single commands, and each entry says what was run. Figures 1 to 3 in `spec/` show the proposed system; Figures 4 and 5 chart the simulation entry below; the sizes in Figure 6 come from the last entry.
