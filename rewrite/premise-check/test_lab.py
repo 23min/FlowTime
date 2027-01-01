@@ -17,7 +17,14 @@ START = datetime.fromisoformat("2026-12-27T10:00:00Z").timestamp()
 
 
 def span(
-    id: str, parent: str, place: str, at: str, ms: float, asked: str | None = None, outcome: str = "success"
+    id: str,
+    parent: str,
+    place: str,
+    at: str,
+    ms: float,
+    asked: str | None = None,
+    outcome: str = "success",
+    correlation: str | None = None,
 ) -> dict:
     """One span as Elasticsearch returns it, `at` milliseconds after the start, as the lab writes it."""
     before, after = at.split(".")
@@ -33,6 +40,8 @@ def span(
     }
     if not parent:
         del source["parent_span_id"]
+    if correlation:
+        source["attributes"]["correlation.id"] = correlation
     return {"_index": "traces", "_id": id, "_source": source}
 
 
@@ -101,6 +110,47 @@ def test_a_recording_covers_the_period_its_note_names(recording) -> None:
     note.write_text(note.read_text().replace("10:00:00.000Z", "10:00:00.129Z"))
     found = read(folder)
     assert (found.start, found.end) == (close(START + 0.129), close(START + 30.078))
+
+
+def through_the_router(folder: Path, *lines: str) -> Path:
+    """Adds the router's log to a recording, a file for each line."""
+    log = folder / "elasticsearch" / "router"
+    log.mkdir()
+    for i, line in enumerate(lines):
+        document = {"_source": {"message": f"2026-12-27T10:00:00.8+00:00 crc haproxy[18]: {line}"}}
+        (log / f"{i}.json").write_text(json.dumps({"hits": {"hits": [document]}}))
+    return folder
+
+
+# The receiver's record of this request starts at 752.3 ms and ends at 792.3 ms.
+FROM_OUTSIDE = [span("request", "", "receiver", "752.3000", 40, correlation="run/7"), *REQUEST[1:]]
+
+
+def test_a_request_in_the_routers_log_arrives_at_the_moment_logged_and_a_millisecond(recording) -> None:
+    folder = through_the_router(
+        recording(FROM_OUTSIDE),
+        "arrived=27/Dec/2026:10:00:00.100 route=receiver status=204 Ta=41 correlation.id=run/6",
+        "correlation.id=run/7 Ta=43 arrived=27/Dec/2026:10:00:00.749",
+    )
+    [receiver, *others] = read(folder).visits
+    assert (receiver.arrived, receiver.ended) == (close(START + 0.75), close(START + 0.792003))
+    assert (receiver.started, receiver.on_calls) == (None, close(0.022))
+    assert [(v.arrived, v.ended) for v in others] == [
+        (close(START + 0.762), close(START + 0.768)),
+        (close(START + 0.776), close(START + 0.786)),
+    ]
+
+
+def test_a_request_arrives_when_its_record_starts_if_the_recording_has_no_routers_log(recording) -> None:
+    assert read(recording(FROM_OUTSIDE)).visits[0].arrived == close(START + 0.752003)
+
+
+def test_a_request_that_the_routers_log_misses_is_named(recording) -> None:
+    folder = through_the_router(
+        recording(FROM_OUTSIDE), "arrived=27/Dec/2026:10:00:00.100 correlation.id=run/6"
+    )
+    with pytest.raises(ValueError, match="run/7"):
+        read(folder)
 
 
 def test_how_a_request_ended_is_unknown_when_its_span_does_not_say(recording) -> None:

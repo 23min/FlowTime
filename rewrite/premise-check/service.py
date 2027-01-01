@@ -7,6 +7,9 @@ is measured; without a measurement it is cpu / cores, one server at the share's 
 time at a service is its own time plus its wait, plus the time of each synchronous call it makes,
 one after another (rule 8). Each step has constant arrivals.
 
+Linux enforces such a limit with an allowance of CPU time for every tenth of a second, and one slow server
+overstates the wait that gives. `run_limited` computes the wait from the allowance.
+
 The wait has two parts (rule 6): the random queue below capacity, from a standard formula at the
 step's utilization, and the fluid backlog, which grows when arrivals exceed capacity and is carried
 from step to step. At or above capacity the standard formulas don't apply, and only the backlog
@@ -15,7 +18,13 @@ counts. Times are in seconds, rates per second.
 
 import math
 from dataclasses import dataclass, field
+from itertools import accumulate
 from typing import Literal
+
+PERIOD = 0.1  # seconds: how often Linux hands out a new allowance of CPU time, by default
+SAVED = 0.001  # seconds of CPU time that Linux lets each core keep from what it took and didn't use
+PARTS = 4  # run_limited counts work in quarters of a request's average; finer parts give nearly the same
+NEGLIGIBLE = 1e-9  # a chance this small is left out of run_limited
 
 
 def erlang_c(servers: int, offered: float) -> float:
@@ -120,7 +129,9 @@ class Stretch:
     waiting: float  # seconds of waiting, everyone's added up
     finished: float
     left: float
-    state: list[float]  # state[k]: the chance that k pieces are inside when the stretch ends
+    # state[k]: the chance that k pieces are inside when the stretch ends, or that a service under a CPU limit
+    # is k parts of work behind (run_limited).
+    state: list[float]
 
 
 def run_queue(
@@ -195,3 +206,144 @@ def run_queue(
     if patience > 0:
         left += waiting / patience
     return Stretch(waiting, finished, left, state)
+
+
+def poisson(mean: float) -> list[float]:
+    """The chances of 0, 1, 2, ... random events when `mean` are expected, until the rest is negligible."""
+    if mean == 0:
+        return [1.0]
+    most = math.ceil(mean + 8 * math.sqrt(mean)) + 20
+    return [math.exp(n * math.log(mean) - mean - math.lgamma(n + 1)) for n in range(most)]
+
+
+def first_likely(chances: list[float]) -> int:
+    """The lowest number whose chance isn't negligible."""
+    return next((k for k, chance in enumerate(chances) if chance >= NEGLIGIBLE), 0)
+
+
+def average(chances: list[float]) -> float:
+    return sum(k * chance for k, chance in enumerate(chances))
+
+
+def total(one: list[float], other: list[float]) -> list[float]:
+    """The chances of the sum of two counts, from the chances of each."""
+    least = first_likely(one), first_likely(other)
+    short, long = sorted((one[least[0] :], other[least[1] :]), key=len)
+    flipped, zeros = short[::-1], [0.0] * (len(short) - 1)
+    padded = [*zeros, *long, *zeros]
+    chances = [math.sumprod(flipped, padded[i : i + len(short)]) for i in range(len(zeros) + len(long))]
+    while len(chances) > 1 and chances[-1] < NEGLIGIBLE:
+        chances.pop()
+    return [0.0] * sum(least) + chances
+
+
+def total_work(requests: list[float], one: list[float]) -> list[float]:
+    """The chances of 0, 1, 2, ... parts of work together: requests[n] is the chance that n requests come,
+    and one[k] that a request brings k parts."""
+    chances = [0.0]
+    for p in reversed(requests):
+        chances = total(chances, one)
+        chances[0] += p
+    return chances
+
+
+def work_of_one(spread: float) -> list[float]:
+    """The chances that a request brings 0, 1, 2, ... parts of work: PARTS on average, with a standard
+    deviation of `spread` x PARTS, in a gamma distribution. Work between two whole parts is shared between
+    them so that the average stays right."""
+    if spread < 0.01:  # far less than a part, so it counts as none
+        return [*[0.0] * PARTS, 1.0]
+    shape, steps = 1 / spread**2, 1000
+    # In equal steps of log(work / average), between the ends beyond which a chance is negligible: 21 is
+    # -log(NEGLIGIBLE), and 6.5 is the root of twice that.
+    low, high = -1 - 21 * spread**2, 6.5 * spread
+    chances = [0.0]
+    for step in range(steps):
+        x = low + (step + 0.5) / steps * (high - low)
+        chance = math.exp(shape * (x - math.exp(x) + 1))
+        if chance > NEGLIGIBLE:
+            whole = int(PARTS * math.exp(x))
+            over = PARTS * math.exp(x) - whole
+            chances += [0.0] * (whole + 2 - len(chances))
+            chances[whole] += chance * (1 - over)
+            chances[whole + 1] += chance * over
+    everything = sum(chances)
+    return [chance / everything for chance in chances]
+
+
+def beyond(limit: float, chances: list[float]) -> float:
+    """How far a number goes beyond a limit on average, when chances[k] is the chance that it is k."""
+    return sum((k - limit) * chance for k, chance in enumerate(chances) if k > limit)
+
+
+def run_limited(
+    state: list[float],
+    arrival_rate: float,
+    work: float,
+    spread: float,
+    limit: float,
+    cores: int,
+    periods: int,
+) -> Stretch:
+    """A service under a CPU limit over a number of periods, starting from how much work may be left over.
+
+    In every period the service may use `limit` x PERIOD of CPU time, and what its cores have saved. Work
+    within that is done at once here, and what goes beyond it is left over for the next period. A request
+    needs `work` CPU seconds on average, and `spread` is their standard deviation as a share of that average.
+
+    state[k] is the chance that the service is k parts behind, a part being `work` / PARTS. The first parts
+    are saved time that it has used up, and only what goes beyond that is work left over. An allowance first
+    does that work and then fills the saved time.
+
+    How many requests wait follows from the work and from what a stopped request still needs. That is taken
+    to be what is left on average of work that is met at a random moment: half of it if work is constant, and
+    more the more it differs, because long work is met more often (the mean residual life of renewal theory).
+
+    While the service is so far behind that it is never idle, two periods are like one that is twice as long.
+    A long queue then takes a few steps instead of one for every period.
+
+    A limit of all the cores or more never stops the service: nothing is left over, and the only wait is for a
+    core. The cores then have to be able to do all the work that arrives.
+    """
+    if min(arrival_rate * work, limit) >= cores:
+        raise ValueError(f"{arrival_rate * work:g} cores of work arrive, and there are {cores} cores")
+    # The wait for a core. The limit lets no more work through than this.
+    core = mean_wait_fcfs(min(arrival_rate, limit / work), work, cores, 1, spread**2)
+    waiting = arrival_rate * periods * PERIOD * core
+    saved = SAVED * cores / work * PARTS
+    before = beyond(saved, state)
+    if limit < cores:
+        one = work_of_one(spread)
+        expected = arrival_rate * PERIOD
+        requests = poisson(expected)
+        # The chance that n requests have come by a moment picked at random in the period.
+        by_now = [(1 - c) / expected for c in accumulate(requests)] if expected else [1.0]
+        # An allowance of 8.3 parts is 8 parts, and 9 three times out of ten. It counts as 9 here, with one
+        # more part of work the other seven times.
+        whole = math.floor(limit * PERIOD / work * PARTS)
+        extra = limit * PERIOD / work * PARTS - whole
+        allowance = whole + 1
+        during = total([extra, 1 - extra], total_work(by_now, one))
+        by_the_end = [total([extra, 1 - extra], total_work(requests, one))]  # of 1, 2, 4, ... periods
+        growth = average(by_the_end[0]) - allowance  # how much further behind it gets in a period
+        needed = PARTS * (1 + spread**2) / 2  # by a stopped request
+        to_do = periods
+        while to_do:
+            behind, step = first_likely(state), 0
+            while 2 ** (step + 1) <= to_do and 2 ** (step + 1) * allowance + saved <= behind:
+                step += 1
+            while step >= len(by_the_end):
+                by_the_end.append(total(by_the_end[-1], by_the_end[-1]))
+            together = 2**step
+            if together == 1:
+                stopped = beyond(allowance + saved, total(during, state))
+            else:
+                stopped = average(state) + average(during) - allowance - saved + growth * (together - 1) / 2
+            waiting += together * PERIOD / needed * stopped
+            left = total(by_the_end[step], state)
+            state = [sum(left[: together * allowance + 1]), *left[together * allowance + 1 :]]
+            to_do -= together
+            everything = sum(state)
+            state = [p / everything for p in state]
+    left_over = beyond(saved, state) - before
+    return Stretch(waiting, arrival_rate * periods * PERIOD - left_over / PARTS, 0.0, state)

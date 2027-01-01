@@ -10,18 +10,21 @@ import re
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterator
-from datetime import datetime
+from dataclasses import replace
+from datetime import UTC, datetime
 from functools import reduce
 from itertools import pairwise
 from pathlib import Path
 
-from tables import Outcome, Places, Recording, add, less, write
+from tables import Links, Outcome, Places, Recording, add, less, write
 from traces import Span, visits_and_calls
 
+type Tables = tuple[Recording, Places, Links]
 type Samples = list[tuple[float, float]]  # moments, and what was counted by then
 
 SECONDS = 10  # the length of a slice
 APART = 5  # seconds between two samples of a counter
+EARLY = 0.001  # how many seconds too early the router's log puts an arrival, on average
 OUTCOMES: dict[str, Outcome] = {"success": "finished", "failure": "failed"}
 
 
@@ -41,10 +44,37 @@ def span(record: dict) -> Span:
     )
 
 
-def spans(folder: Path) -> Iterator[Span]:
-    for file in sorted((folder / "elasticsearch" / "spans").iterdir()):
+def records(folder: Path) -> Iterator[dict]:
+    """What Elasticsearch returned, over all the files of a folder."""
+    for file in sorted(folder.iterdir()):
         for document in json.loads(file.read_text())["hits"]["hits"]:
-            yield span(document["_source"])
+            yield document["_source"]
+
+
+def arrivals(log: Path) -> dict[str, float]:
+    """When each request reached the router in front of the receiver, by the request's correlation.id."""
+    found = {}
+    for record in records(log):
+        said = dict(part.split("=", 1) for part in record["message"].split() if "=" in part)
+        moment = datetime.strptime(said["arrived"], "%d/%b/%Y:%H:%M:%S.%f").replace(tzinfo=UTC)
+        found[said["correlation.id"]] = moment.timestamp() + EARLY
+    return found
+
+
+def spans(folder: Path) -> Iterator[Span]:
+    """Every span of a recording. The receiver's start when the request reached the router, if the recording
+    has the router's log: the receiver's own record starts only when it starts on the request."""
+    log = folder / "elasticsearch" / "router"
+    arrived = arrivals(log) if log.exists() else None
+    for record in records(folder / "elasticsearch" / "spans"):
+        one = span(record)
+        request = record["attributes"].get("correlation.id")
+        if arrived is not None and request is not None:
+            if request not in arrived:
+                raise ValueError(f"the router's log has no line for request {request}")
+            start = arrived[request]
+            one = replace(one, start=start, seconds=one.start + one.seconds - start)
+        yield one
 
 
 def period(folder: Path) -> tuple[float, float]:
@@ -127,12 +157,17 @@ def read(folder: Path) -> Recording:
     return Recording(*visits_and_calls(spans(folder)), *period(folder))
 
 
-def main(folder: Path, out: Path) -> None:
+def tables(folder: Path) -> Tables:
     recording = read(folder)
-    compare(recording, folder)
     places = recording.places(SECONDS)
     add_cpu(places, folder)
-    write(places, recording.links(SECONDS), out)
+    return recording, places, recording.links(SECONDS)
+
+
+def main(folder: Path, out: Path) -> None:
+    recording, places, links = tables(folder)
+    compare(recording, folder)
+    write(places, links, out)
 
 
 if __name__ == "__main__":
