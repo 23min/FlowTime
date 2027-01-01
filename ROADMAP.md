@@ -220,20 +220,41 @@ Bring FlowTime's static-analysis and test-discipline posture up to current best 
 | M-0071 | Tier 2: Property snapshot mutation and architecture testing | draft |
 | M-0072 | Tier 3: Fuzzing coverage floor and supply chain scan | draft |
 
-## E-0027 — Check FlowTime's idea on real recordings before the rewrite (active)
+## E-0027 — Check FlowTime's idea on real recordings before the rewrite (done)
 
 ### Goal
 
-Show, before the new repository or any Rust exists, what happened in a real incident: its recording becomes FlowTime's tables, and one page shows how work flowed and where the time went, without any model. Then find out whether FlowTime's way of modelling explains what real systems did. A small Python program is checked against a made-up service whose every setting is known, and replays a recording of openshift-lab, set against a mark fixed beforehand. What the model misses is a finding that says where to look next.
+Show, before the new repository or any Rust exists, what happened in a real incident: its recording becomes FlowTime's tables, and one page shows how work flowed and where the time went, without any model. Whether FlowTime's formulas explain what a real system did is `E-0028`'s question.
 
 | Milestone | Title | Status |
 |---|---|---|
 | M-0073 | Show the lab's recordings on the page | done |
-| M-0074 | Replay the lab's ramp and record the premise check's verdict | draft |
 | M-0075 | Replay a bank's phone calls and judge the result | done |
-| M-0076 | Compute the wait under a CPU limit, checked on a made-up service | in_progress |
 | M-0077 | Turn a real incident into FlowTime's tables | done |
 | M-0078 | Show the incident on one page | done |
-| M-0079 | Show where a recording's extra time went in one picture | in_progress |
-| M-0080 | Explore a recording with the drawings of the experiment page | draft |
+| M-0079 | Show where a recording's extra time went in one picture | done |
+| M-0080 | Explore a recording with the drawings of the experiment page | done |
+
+## E-0028 — Test FlowTime's formulas on the lab's recordings (active)
+
+### Goal
+
+Find out whether FlowTime's formulas explain what a real system did, before the new engine is built on them. A small Python program calculates how long work should have waited, first for a made-up service whose every setting is known, then for a recording of openshift-lab, set against a mark fixed beforehand. What the formulas miss is a finding that says where to look next.
+
+| Milestone | Title | Status |
+|---|---|---|
+| M-0074 | Replay the lab's ramp and record the premise check's verdict | draft |
+| M-0076 | Compute the wait under a CPU limit, checked on a made-up service | in_progress |
+
+## E-0029 — Try FlowTime on a process outside IT (proposed)
+
+### Goal
+
+Find out, before the new engine is built, whether FlowTime can show work that people pass on to each other, and calculate how long that work waits.
+
+| Milestone | Title | Status |
+|---|---|---|
+| M-0081 | Turn a bank's loan applications into FlowTime's tables | draft |
+| M-0082 | Show the loan applications on both pages | draft |
+| M-0083 | Test the calculated waits on a simulated loan office | draft |
 
