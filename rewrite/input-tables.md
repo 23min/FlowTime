@@ -1,6 +1,6 @@
 # FlowTime's input tables
 
-**Status:** Proposed. The rows below are real; the premise check's Python is the only code that reads these tables. It doesn't have these parts yet: `kind`, `item`, `parent`, visits that haven't ended, `waits`, `order`, `visits_are`, `share_kept` and the places table.
+**Status:** Proposed. The rows below are real; the premise check's Python is the only code that reads these tables. It doesn't have these parts yet: `kind`, `item`, `parent`, visits that haven't ended, `waits`, `order`, `visits_are`, `share_kept`, `complete_until` and the places table.
 
 FlowTime starts at files that someone has already saved. How they were fetched is outside FlowTime. One small translator per source turns the files into the tables below, and everything after that reads only these tables. They contain no product, metric or label names, so a call centre and a cluster of services look the same.
 
@@ -31,6 +31,8 @@ FlowTime starts at files that someone has already saved. How they were fetched i
 | Why does it wait, and what would change that? | `arrived`, `worked` and `servers` |
 | How long does a piece of work take from start to finish, how many take longer than promised, and which are stuck? | visits with `item` |
 
+**A slice can be incomplete,** such as the last one of a recording that still grows. A recording says until when it is complete, in `complete_until`. Slices that end later are marked as incomplete wherever they are shown, and are left out of judging.
+
 ## Links: who passes work to whom
 
 `from`, `to`, `start`, `seconds`, `passed` (pieces sent in the slice), `answered` (pieces whose answer came back in the slice), `time` (seconds the sender waited for those, added up), `waits` (yes if the sender waits for the answer, no if it hands the work over) and `order` (the order of a piece's calls, if known).
@@ -47,6 +49,8 @@ FlowTime starts at files that someone has already saved. How they were fetched i
 | `shares` | A name for the servers it shares with other places, such as one doctor for two rooms or one database for three services |
 
 Places with the same name under `shares` draw on the same servers. Each one's `servers` in the slices counts all of them, so those numbers are never added up.
+
+**A group counts only work that enters or leaves it.** Work passed on inside the group is not counted again: 100 patients who each go through three rooms of a department are 100 for the department, not 300. This needs the links, or visits with `item`; without them a group's counts are unknown.
 
 ## Visits: one row per place a piece of work went to, if the source has them
 
