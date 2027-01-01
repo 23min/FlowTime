@@ -14,7 +14,7 @@ acs:
       tdd_phase: done
     - id: AC-2
       title: Each service's time is calculated from the arrivals and the other recording
-      status: open
+      status: met
       tdd_phase: done
     - id: AC-3
       title: The receiver and storage are each judged by step A3's mark
