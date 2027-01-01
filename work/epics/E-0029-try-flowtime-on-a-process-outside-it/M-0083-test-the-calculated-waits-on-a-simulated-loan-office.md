@@ -4,6 +4,16 @@ title: Test the calculated waits on a simulated loan office
 status: draft
 parent: E-0029
 tdd: required
+acs:
+    - id: AC-1
+      title: The simulated office passes applications between steps
+      status: open
+    - id: AC-2
+      title: Each step's wait is calculated from what FlowTime is told
+      status: open
+    - id: AC-3
+      title: Each step is judged by a mark that was fixed first
+      status: open
 ---
 ## Goal
 
@@ -19,6 +29,18 @@ Find out whether FlowTime calculates the right waits for work that people pass o
 - The bank's call centre (`M-0075`) left this question open, because its recording doesn't say how many agents were on duty.
 
 ## Acceptance criteria
+
+### AC-1 — The simulated office passes applications between steps
+
+Applications arrive at random, go from step to step, and a share of them comes back to an earlier step. Each step has its own number of employees and its own working times, all of them chosen. **Pass criterion**: with one step and nothing coming back, the average wait over a long run agrees with the known formula for that number of employees; no application is lost or counted twice; the same seed gives the same run. **Edge cases**: a step with one employee; more work than the employees can do for a while; nothing arriving. **Code references**: a new module in `rewrite/premise-check/` with its tests.
+
+### AC-2 — Each step's wait is calculated from what FlowTime is told
+
+The calculation is told the work that arrived at the first step in each slice, the number of employees at each step, how long work takes there and how much that varies, and how often it comes back. It returns each step's wait and what each step passes on. **Pass criterion**: with one step it gives what `run_queue` gives; over several steps the work that goes in equals the work that comes out, is waiting or is being worked on; nothing the simulated office recorded about waiting reaches it. **Edge cases**: a step that is overloaded for a while and recovers; a step that gets nothing; work that comes back to the first step. **Code references**: `service.py` and the new calculation, with its tests.
+
+### AC-3 — Each step is judged by a mark that was fixed first
+
+Each step gets a result of its own: passed, missed, or untested when the simple guess is no worse than a perfect model. **Pass criterion**: this milestone's Validation records the commit that held the program, the settings and the mark before the judged run, then the command, each step's error beside the mark, and the largest differences; `rewrite/spec.md`, step A4, records the result and what it means for step B3. The criterion claims an observation and is met by the record. **Code references**: `judge.py`; `rewrite/spec.md`.
 
 ## Constraints
 
