@@ -1,6 +1,6 @@
 # FlowTime's input tables
 
-**Status:** Proposed. The rows below are real; the premise check's Python is the only code that reads these tables.
+**Status:** Proposed. The rows below are real; the premise check's Python is the only code that reads these tables. It doesn't have these parts yet: `kind`, `item`, `parent`, visits that haven't ended, `waits`, `order`, `visits_are`, `share_kept`, `complete_until` and the places table.
 
 FlowTime starts at files that someone has already saved. How they were fetched is outside FlowTime. One small translator per source turns the files into the tables below, and everything after that reads only these tables. They contain no product, metric or label names, so a call centre and a cluster of services look the same.
 
@@ -29,6 +29,9 @@ FlowTime starts at files that someone has already saved. How they were fetched i
 | Where does the time go? | `time_inside`, better with `time_waiting` and `time_calls` |
 | Where does work pile up? | `inside`, or both `arrived` and `finished` |
 | Why does it wait, and what would change that? | `arrived`, `worked` and `servers` |
+| How long does a piece of work take from start to finish, how many take longer than promised, and which are stuck? | visits with `item` |
+
+**A slice can be incomplete,** such as the last one of a recording that still grows. A recording says until when it is complete, in `complete_until`. Slices that end later are marked as incomplete wherever they are shown, and are left out of judging.
 
 ## Links: who passes work to whom
 
@@ -36,9 +39,22 @@ FlowTime starts at files that someone has already saved. How they were fetched i
 
 `answered` and `time` count where a call ends, as `finished` and `time_inside` do for work. So the sender's average wait and the receiver's average time cover the same pieces, except for a call that never arrived or an answer still on its way when a slice ends. The difference between the two is time lost on the way.
 
-## Visits: one row per piece of work, if the source has them
+## Places: what each place is, if the source says
 
-`item`, `place`, `arrived`, `started`, `ended`, `outcome` (finished, failed or left), and where known `kind`, `server` and `parent`. When the visits are all the work there was, slices are built from them by code every translator shares. Visits are kept because slices don't show how much the time per piece varies, which waiting depends on.
+| Column | Meaning |
+| --- | --- |
+| `place` | The name used in the other tables |
+| `type` | `service`, where work is done, or `queue`, where work waits until someone takes it |
+| `group` | The larger part it belongs to, such as a department or a subsystem. A group can belong to a group |
+| `shares` | A name for the servers it shares with other places, such as one doctor for two rooms or one database for three services |
+
+Places with the same name under `shares` draw on the same servers. Each one's `servers` in the slices counts all of them, so those numbers are never added up.
+
+**A group counts only work that enters or leaves it.** Work passed on inside the group is not counted again: 100 patients who each go through three rooms of a department are 100 for the department, not 300. This needs the links, or visits with `item`; without them a group's counts are unknown.
+
+## Visits: one row per place a piece of work went to, if the source has them
+
+`item`, `place`, `arrived`, `started`, `ended`, `outcome` (finished, failed, left or open), and where known `kind`, `server` and `parent`. A piece of work keeps the same `item` at every place, so it can be followed from start to finish. A visit that hasn't ended when the recording does is `open` and has no `ended`; it counts in `arrived` and `inside`. When the visits are all the work there was, slices are built from them by code every translator shares. Visits are kept because slices don't show how much the time per piece varies, which waiting depends on.
 
 ## When only some of the work was traced
 

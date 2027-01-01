@@ -1,8 +1,8 @@
 """Judge a replay: its error beside those of a simple guess and of a perfect model (rewrite/spec.md, step A3).
 
 Even a perfect model misses, because part of what happens in one slice is chance. How much is found by
-playing the same arrivals and servers out at random, many times, with FlowTime's own rules as the truth. A
-perfect model answers with the average of those random recordings, and its error is how far they are from it.
+playing the same arrivals and servers out at random, many times. A perfect model answers with the average of
+those random recordings, and its error is how far they are from it.
 
 Values are totals per slice, such as the seconds everyone who waited spent waiting in it. An error is the
 summed difference shared among all the work that arrived, so a slice counts by its arrivals.

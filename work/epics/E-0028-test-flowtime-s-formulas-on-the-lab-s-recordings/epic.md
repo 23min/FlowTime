@@ -10,9 +10,9 @@ Find out whether FlowTime's formulas explain what a real system did, before the 
 ## Context
 
 - `rewrite/spec.md`, Stage A, steps A2 and A3, is the plan this epic carries out. Step A3 holds the pass mark; the milestones cite it rather than restating it.
-- `E-0027` shows what happened, without formulas. This epic prepares what comes after showing: step B3, where the new engine starts to calculate, waits for its result.
+- `E-0027` shows what happened, without formulas. This epic prepares what comes after showing: its result says how step B3, where the new engine starts to calculate, gets the wait under a CPU limit.
 - The new repository doesn't wait for this epic. It starts once aiwf is ready for it (step B0), with steps B1 and B2, which need no formulas. If this epic isn't finished by then, it moves there.
-- The lab has recorded the same load twice, rising step by step from 10 to 100 requests a second at random moments, with the moment each request arrived: `loadtest-20261231T094413Z`, which the program is built on, and `loadtest-20261231T095544Z`, which is kept for the verdict.
+- The lab has recorded the same load twice, rising step by step from 10 to 100 requests a second at random moments, with the moment each request arrived: `loadtest-20261231T094413Z`, which the program is built on, and `loadtest-20261231T095544Z`, which the verdict comes from.
 
 ## Scope
 
@@ -44,7 +44,7 @@ Find out whether FlowTime's formulas explain what a real system did, before the 
 | Question | Blocking? | Resolution path |
 |---|---|---|
 | How to calculate the wait under a CPU limit | no: settled | from the allowance that Linux hands out every tenth of a second; `M-0076` says how, and where the result is too short |
-| How to test the first service, the receiver, whose wait is only partly recorded | no: settled | a service's record starts when it starts on a request, and only a service that another one calls has its whole wait counted, by its caller. The lab's recordings from 2026-12-31 on also hold the log of the cluster's router, which says when each request arrived; `rewrite/lab-data-request.md` describes it. `M-0074` reads it, and the receiver counts in the verdict. A recorded arrival is about 1 ms early on average. `M-0074` takes that off before it compares |
+| How to test the first service, the receiver, whose wait is only partly recorded | no: settled | a service's record starts when it starts on a request, and only a service that another one calls has its whole wait counted, by its caller. The lab's recordings from 2026-12-31 on also hold the log of the cluster's router, which says when each request arrived; `rewrite/lab-data-request.md` describes it. `M-0074` reads it, and the receiver counts in the verdict |
 | Whether the lab's pair loads the services enough to test the formulas | no: settled | for the receiver and storage, which use about 77% and 72% of their CPU limit at 100 a second in the first recording. Encryption uses 57%, and its requests wait less than 0.1 ms there by the simulation, so it is listed and not judged. Above 100 a second the test doesn't work: in the capacity run a caller's time is a steady 0.4 ms above the called service's own up to there, and about 5 ms above it at 120 |
 | Whether the formula or the simulation is judged against the mark | no: settled | the formula, because it is what FlowTime will use. The simulation runs beside it and says where a miss comes from (`rewrite/spec.md`, step A3) |
 | Whether FlowTime should take the number of arrivals as uncertain, although it is told it | no: settled | the number counts as known, because the recording has it. That makes the simulated waits at most 9% shorter than an uncertain number with the same average (2026-12-31). When each request came matters more, and only the simulation is told that, in one of its two runs |
@@ -56,7 +56,7 @@ Find out whether FlowTime's formulas explain what a real system did, before the 
 |---|---|---|
 | The made-up service leaves out something that matters in the real one | med | the lab's replay is the test that decides; its largest differences are listed with the verdict |
 | The result rests on one real system | med | the rewrite's later steps test the formulas on incidents and on a setup never run |
-| The parts of the rewrite's plan that calculate stay unproven until this epic is done | med | steps B1 and B2 use no formulas, and B3 waits for the result |
+| The parts of the rewrite's plan that calculate stay unproven until this epic is done | med | steps B1 and B2 use no formulas, and B3 comes after this epic |
 
 ## Milestones
 
