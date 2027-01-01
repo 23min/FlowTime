@@ -23,6 +23,7 @@ acs:
     - id: AC-4
       title: The lab's ramp is replayed and the verdict recorded
       status: open
+      tdd_phase: red
 ---
 ## Goal
 
