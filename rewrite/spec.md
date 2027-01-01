@@ -1,13 +1,13 @@
 # FlowTime Seeded Rewrite
 
 **Status:** Decided direction, being specified. Nothing described here is built, and the new repository does not exist yet.
-**Date:** 2026-10-17, revised 2026-10-18, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-23, 2026-12-25 and 2026-12-26
+**Date:** 2026-10-17, revised 2026-10-18, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-23, 2026-12-25, 2026-12-26 and 2026-12-31
 
 FlowTime restarts in a new repository, seeded with the parts of today's Rust engine that work and checked against a new oracle built from the concept spec and from queueing theory. The C# engine, both .NET services, the Blazor UI and the existing planning prose stay behind in this repository, which is archived read-only.
 
 ## Decisions
 
-Decisions 1 to 14 were made on 2026-10-17, decisions 15 and 16 on 2026-10-18; decision 2 was revised on 2026-12-13, decisions 2 and 4 on 2026-12-14, and decision 16 on 2026-12-26.
+Decisions 1 to 14 were made on 2026-10-17, decisions 15 and 16 on 2026-10-18; decision 2 was revised on 2026-12-13, decisions 2 and 4 on 2026-12-14, decision 16 on 2026-12-26, and decision 9 on 2026-12-31.
 
 | # | Question | Decision |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Decisions 1 to 14 were made on 2026-10-17, decisions 15 and 16 on 2026-10-18; de
 | 6 | How a queue is written | One backlog row in the model; a queue resource and a service with a buffer are distinct component kinds, and the UI draws them differently |
 | 7 | How flow splits | A router node with named outputs |
 | 8 | Parameters | Each parameter declares its class, value or structural, and a check confirms its uses match |
-| 9 | The UI | Decided once the HTTP and session contracts exist (direction H); until then one page draws the files the CLI writes |
+| 9 | The UI | From step B2, one page that `flowtime` serves: it lists the recordings in the library and draws the one you choose. The full UI is decided once the session contract exists (direction H) |
 | 10 | The oracle | Closed forms per concept as the main oracle, laws every model obeys, and one reference evaluator for combinations; the C# engine is a second opinion, never a gate |
 | 11 | Validation | A small discrete-event simulation suite, run on demand, never a gate |
 | 12 | The oracle's language | Python, importing nothing from the engine |
@@ -127,6 +127,8 @@ FlowTime starts at files that someone has already saved: an export, a download, 
 
 A translator is a short module that says what a source's records mean: what counts as work, which number counts finished work, what a server is. Another source is another translator, and another reader only when it brings a new file format. The engine, the oracle and the pages read gold only, and nothing in gold names a product, a metric or a label. A gap is never filled: the slices it touches are unknown, stay unknown through a replay, and are left out of judging.
 
+Importing a bundle adds its gold to the library, a folder that FlowTime keeps, with a subfolder for each recording: its gold, and a note with its name, its source, the period it covers and when it was imported. The source's files stay where they are, because they are large (one of openshift-lab's recordings is 450 MB, and its slices and links are 42 KB) and are needed again only when a translator changes. Importing the same bundle again replaces its entry. The subfolders are the only list of what the library holds, so a list can't disagree with them.
+
 ### Template and model, side by side
 
 Template, as an author writes it:
@@ -219,6 +221,7 @@ A spec without a check is the kind of document this repository already has too m
 | Run folder | Layout, series id format, `run.json`, manifest | A CUE contract per file; a write-then-read round trip; the writer's output checked against the contract | `engine/core/src/sink.rs` |
 | Bundle, bronze | The files of one recording, and a note saying what each one is; the source decides the rest | No check on the source: FlowTime reports what a bundle doesn't show | openshift-lab (`lab-data-request.md`), RCAEval, a bank's call records |
 | Gold | The input tables, `input-tables.md` | A CUE schema registered as an aiwf contract, with valid and invalid fixtures; what the translators write and what the engine reads are checked against the same fixtures | The rows from three sources in `input-tables.md` |
+| Library | A subfolder for each recording, and its note | A CUE contract for the note; an import-then-read round trip | New |
 | Session and HTTP | Messages and endpoints, including the graph output with component kinds | A CUE contract for the messages; a state-machine check of the session's states; Playwright tests in the UI | `engine/cli/src/protocol.rs`, `session.rs` |
 
 ## Verification
@@ -388,10 +391,10 @@ Needs the new repository. B1 and B2 need no model: they follow A1 and come befor
 
 1. **B0 New repository, gate first.** Starts once aiwf ships the fewer-planning-commits path that its E-0100 models (decision 2). Generate the devcontainer with devcontainer-kit (answers below), create the Cargo workspace, run `aiwf init`, install the CUE recipe, and set up the gate (decision 4), with the oracle under its guarded paths. Move `rewrite/` in, with the formula test that is still to come (`E-0028`, its milestones and the code on `M-0076`'s branch), and copy the formula layer: evaluator, plan and expression parser. Tag this repository, point its README and GitHub description to `flowtime2`, and archive it read-only under its name `FlowTime`, so no link to it breaks, keeping it runnable for second opinions.
    *Done when* a failing test, a fixture the schema wrongly accepts, and a builder change to an oracle path each fail the pull request.
-2. **B1 Ingest and flow accounting.** Take a bundle to gold through the three layers: one reader per file format, with Prometheus's and Elasticsearch's answers first, and one translator per source, with A1's three first. A3's Python translators check these from the oracle side. Balance each place's flow on gold, with no model (telemetry-analysis F1's adapters, F7, F2's first half).
+2. **B1 Ingest and flow accounting.** Take a bundle to gold through the three layers, and add it to the library: one reader per file format, with Prometheus's and Elasticsearch's answers first, and one translator per source, with A1's three first. A3's Python translators check these from the oracle side. Balance each place's flow on gold, with no model (telemetry-analysis F1's adapters, F7, F2's first half).
    *Done when* its gold from each source passes the gold contract and matches A3's to rounding, the lab's links equal its call path (rule 8), and every imbalance is listed and explained.
-3. **B2 Page, telemetry only.** A1's page, grown to any bundle: one HTML page that draws the gold B1 writes: the topology from the data, a time scrubber and per-hop charts, in SVG, with no framework and no server.
-   *Done when* a browser test opens a bundle's output and scrubbing moves every view.
+3. **B2 Page, telemetry only.** A1's page, grown to any recording in the library. `flowtime` serves it: one page that lists the recordings and draws the gold of the one you choose, with the topology from the data, a time scrubber and per-hop charts, in SVG. The server only reads: it answers which recordings there are and what the gold of one says, and only on the computer it runs on. `flowtime` can also write the page of one recording as a single file that opens without the server, to send to someone.
+   *Done when* a browser test chooses between two recordings and scrubbing moves every view; a recording imported while the server runs is listed after a reload; and the single file shows the same as the page.
 4. **B3 The service: oracle, then engine.** First the oracle, seeded from A2's program: the concept spec for a service (decisions 13 and 14, rule 8) with its closed forms, laws and 3 to 5 worked examples as oracle files, and the reference evaluator. One discrete-event simulation, configured as one service, as two in series, and as the lab: its services, CPU limits, thread pools and calls in order, and k6 with its cap on virtual users and its request timeout. As the lab it writes input tables and records its true parameters. The C# engine is consulted as a second opinion, and each disagreement is settled in the concept spec. Two systems the lab doesn't have are written in the model language on paper, a message queue between two services and a database connection held through a transaction, to check that the state layout leaves room for queues and held resources. Then the Rust, with each service's state shaped for counts by stage and age so that mechanisms can be added later.
    *Done when* the reference evaluator passes every closed-form property; the simulation as the lab matches the lab's per-hop latencies at its lowest load within 25%, or within 1 ms where the lab's mean is under 4 ms; both paper systems are written, with any change they force recorded in the concept spec; and every closed-form property, law and worked example passes in Rust, the engine agrees with the reference evaluator, and the simulation suite states the concept's accuracy between 70% and 95% load.
 5. **B4 Derive and replay.** Build a model from gold: servers and service times from its quantities, demand from its arrivals. Replay the run and report residuals per hop and bin (F1, F2). The receiver's CPU per request fell from 2.39 ms at 10 to 40 a second (openshift-lab D-0030) to about 1.25 ms at 160 (D-0033), so a service time taken at low load alone puts the knee near half its measured rate; the derivation accounts for that difference.
@@ -415,7 +418,7 @@ Each incident is designed in openshift-lab with its settings known, predicted be
 
 *Done when* each mechanism passes its closed forms, recovers the simulation's truth and shrinks the lab's residual, and each counterfactual's prediction is compared with the lab's run.
 
-Not in Stages A to C: templates and the template language, the HTTP API and live session, the Svelte UI, sweeps and optimization, request classes, autoscalers and modes, variability levels above 1, and what-ifs computed in the page.
+Not in Stages A to C: templates and the template language, the HTTP API beyond what B2's page reads, the live session, the full UI, sweeps and optimization, request classes, autoscalers and modes, variability levels above 1, and what-ifs computed in the page.
 
 ### Next: D, more mechanisms
 
@@ -428,7 +431,7 @@ A note, not a plan. These follow as needs arise, in no fixed order.
 - **E More systems:** several request types (classes), a system of a different shape, and production telemetry, where spans are sampled and formats differ.
 - **F Authoring:** the template language, for systems that don't exist yet, lowered to the model language, with the 12 templates as its acceptance tests once the mechanisms they use exist; and the AI skill grown up.
 - **G Analysis:** uncertainty bands, the coverage map, competing mechanisms, and sweep, sensitivity, goal-seek and optimize.
-- **H Interaction:** the engine in the browser for live what-ifs, the animated view, then the HTTP API, the session and a full UI; what the Svelte UI keeps is decided here (decision 9).
+- **H Interaction:** the engine in the browser for live what-ifs, the animated view, then the rest of the HTTP API, the session and a full UI; what the Svelte UI keeps is decided here (decision 9).
 - **I Live:** telemetry streaming in, the model kept aligned with the present, and projection forward.
 
 Also waiting for a need: chunked evaluation, an MCP server, the capacity-aware allocator (G-0038) and deployment. The cost of a day at steps of a second or less for dozens of components is not measured.
@@ -466,6 +469,7 @@ Generated by devcontainer-kit.
 - **The backlog row's kind name:** `buffer` would keep it apart from the `queue` component.
 - **Whether templates may refer to the name `self` lowers to,** or must name the queue explicitly.
 - **What the UI keeps:** decided in direction H.
+- **What B2's page is written in:** plain JavaScript, as A1's page is, or Svelte, as today's UI is. Settled before B2 starts, because the full UI may grow from that page.
 - **How B2's browser test runs:** Playwright for Python, as A1's does, or Node.
 - **How B2 shows what is shorter than a slice:** in the lab's capacity run, `loadtest-20261227T214958Z`, one service stopped completely for 0.2 to 0.5 seconds eight times. In A1's page those slices of ten seconds are redder than the ones beside them, and nothing says that work stood still.
 - **What B2 says about the wait before the first service:** a service's record starts when it starts on a request, so the page's start-to-finish time leaves out how long requests waited before that. In the same run, at 160 requests a second, the middle request took 18 ms by the first service's record and 50 ms for its sender.
