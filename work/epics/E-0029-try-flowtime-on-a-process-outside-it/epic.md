@@ -58,7 +58,9 @@ Find out, before the new engine is built, whether FlowTime can show work that pe
 
 ## Milestones
 
-Added below as each one is created.
+- `M-0081` — Turn a bank's loan applications into FlowTime's tables · depends on: —
+- `M-0082` — Show the loan applications on both pages · depends on: `M-0081`
+- `M-0083` — Test the calculated waits on a simulated loan office · depends on: —
 
 
 ## References
